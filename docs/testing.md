@@ -1,14 +1,34 @@
 <div align="center">
 
-# Testing ValStore
+# Build and test ValStore
 
-[Run tests](#run-tests) · [Build presets](#build-presets) · [Coverage](#coverage) · [TCP checks](#tcp-checks) · [CI](#continuous-integration) · [Releases](#release-checks)
+[Console and TCP server](#console-and-tcp-server) · [Run tests](#run-tests) · [Build presets](#build-presets) · [Code style](#code-formatting-and-linting) · [Coverage](#coverage) · [TCP checks](#tcp-checks) · [CI](#continuous-integration) · [Releases](#release-checks)
 
 </div>
 
+The examples use CMake 3.24 or newer, a C++23 compiler, and a single-configuration generator such as Ninja or Make on Linux or macOS. Run the commands from the repository root.
+
+## Console and TCP server
+
+```bash
+cmake --preset release
+cmake --build --preset release --parallel 4
+./build/release/bin/valstore
+```
+
+The console accepts [one command per line](commands.md). Enter `EXIT` to close it. Starting a new process creates an empty database.
+
+For a shared database, start the TCP server on a trusted network. It listens on all IPv4 interfaces. The following example sets a 64 MiB limit and a 60-second socket timeout.
+
+```bash
+./build/release/bin/valstore --port 6379 --maxmemory 64mb --timeout 60
+```
+
+Use `--port 0` to let the OS choose a port. The server prints the port at startup. The default read and write timeout is 300 seconds. A timeout of `0` disables it.
+
 ## Run tests
 
-Start at the repository root with CMake 3.24 or newer, a C++23 compiler, and Python 3.10+. The commands below use a single-configuration generator on Linux or macOS.
+The CLI verifier and the optional TCP test require Python 3.10 or newer.
 
 ```bash
 cmake --preset tests
@@ -58,13 +78,23 @@ Each configure preset uses its own `build/<preset>` directory. Run `cmake --list
 | `coverage` | Clang instrumentation and LLVM coverage reports |
 | `benchmarks` | Release CLI and [Google Benchmark suites](../benchmarks/README.md) |
 
-For example, to check memory access and undefined behavior, run
+### AddressSanitizer and UndefinedBehaviorSanitizer
 
 ```bash
 cmake --preset asan-ubsan
 cmake --build --preset asan-ubsan --parallel 4
 ctest --preset asan-ubsan
 ```
+
+## Code formatting and linting
+
+`clang-format` applies the repository’s C++ layout rules. This command prints the formatted file without modifying it.
+
+```bash
+clang-format --style=file apps/main.cpp
+```
+
+`clang-tidy` checks naming, dangling handles, and use after move. The `lint` preset below checks the application and library using the coverage build’s compilation database.
 
 ## Coverage
 
@@ -106,7 +136,7 @@ See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput 
 
 GitHub Actions checks the proposed merge when a pull request opens, reopens, or receives new commits. A push with multiple commits triggers one set of checks. A newer update cancels any checks still running for that pull request.
 
-CI also runs on pushes to `main`, version tags (`v*`), and manual runs. Each artifact name includes the tested revision.
+CI also runs on pushes to `main` and tags matching `v*`. You can start it manually from GitHub Actions. Test and coverage artifact names include the tested revision.
 
 | Runner | Compiler | Checks |
 |---|---|---|
@@ -115,11 +145,11 @@ CI also runs on pushes to `main`, version tags (`v*`), and manual runs. Each art
 | macOS | Clang | Release, consumer build, CLI, TSan |
 | Windows | MSVC | Release, consumer build, CLI |
 
-Release consumer builds use the checked-out source tree. Test XML and coverage reports stay available for 14 days. CI runs compile the benchmark executables and check CLI output without timing either suite.
+Release builds test FetchContent against the checked-out source tree. GitHub keeps test XML and coverage reports for 14 days. CI verifies CLI output and builds the benchmarks. A separate workflow measures performance.
 
 ### Coverage comparisons
 
-CI measures coverage for both revisions on the same runner. The README badge shows combined line coverage from the latest successful update on `main`.
+CI measures coverage for both revisions on the same runner.
 
 | Event | Baseline |
 |---|---|
@@ -127,7 +157,7 @@ CI measures coverage for both revisions on the same runner. The README badge sho
 | Pull request targeting `main` | Base commit of the proposed merge |
 | Other pull requests, version tags, and manual runs | Tip of `main` at checkout |
 
-If the baseline is missing, incompatible, or identical to the tested revision, CI skips the comparison.
+CI skips the comparison if the baseline is unavailable, lacks `cmake/ReportCoverage.cmake`, or matches the tested revision.
 
 A drop of at least 0.5 percentage points in line, branch, function, or region coverage produces a warning.
 

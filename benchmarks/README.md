@@ -6,7 +6,7 @@
 
 </div>
 
-Run the examples from the repository root with CMake 3.24+ and a C++23 compiler. The optional Python tools use only the standard library.
+Run the examples from the repository root with CMake 3.24 or newer and a C++23 compiler. The paths assume a single-configuration build on Linux or macOS. The optional scripts use Python 3.10 or newer and its standard library.
 
 | Question | Tool | Measurement |
 |---|---|---|
@@ -19,6 +19,7 @@ Run the examples from the repository root with CMake 3.24+ and a C++23 compiler.
 1. Open [Benchmarks](https://github.com/grigoriykirillov/ValStore/actions/workflows/benchmarks.yml) in GitHub Actions.
 2. Select **Run workflow** and choose the branch to measure.
 3. Enter a baseline branch, tag, or commit SHA, or leave the field empty to use the default.
+4. Select **Run workflow** to start the comparison.
 
 | Run | Automatic baseline |
 |---|---|
@@ -125,7 +126,7 @@ Each iteration processes one of 4,096 or 40,960 keys sharing a prefix. `HashKey`
 
 ## Compare revisions
 
-Keep the machine, compiler, build flags, and inputs fixed. Save the first run in a new directory.
+Build the [microbenchmarks](#microbenchmarks) first. Keep the machine, compiler, build flags, and inputs fixed. Use a new output directory for each run.
 
 ```bash
 python3 benchmarks/run.py --output build/results/before
@@ -150,7 +151,7 @@ For a narrower comparison, use the same options on both revisions.
 python3 benchmarks/run.py --groups set storage --repetitions 7 --seconds 0.04 --output build/results/collections
 ```
 
-The default target is 0.02 seconds per adaptive run. Fixed-iteration cases retain their specified counts. Use `--bin-dir` to select a different binary directory.
+The default target is 0.02 seconds per adaptive run, with five repetitions per case. Fixed-iteration cases retain their specified counts. Use `--bin-dir` to select a different binary directory.
 
 <details>
 <summary>Compare scalar and SIMD lexer builds</summary>
