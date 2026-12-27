@@ -7,8 +7,6 @@ on:
         description: "Compare against a branch, tag or commit SHA (empty for automatic selection)"
         required: false
         type: string
-  release:
-    types: [published]
 
 permissions:
   contents: read
@@ -43,9 +41,6 @@ jobs:
               echo "::error::Unknown baseline. Choose a branch, tag or commit SHA."
               exit 1
             fi
-          elif [[ "$GITHUB_EVENT_NAME" == release ]]; then
-            tag=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)
-            if [[ -n "$tag" ]]; then baseline=$(git rev-parse --verify "refs/tags/$tag^{commit}"); fi
           elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
             baseline=$(git rev-parse --verify HEAD^ 2>/dev/null || true)
           else
