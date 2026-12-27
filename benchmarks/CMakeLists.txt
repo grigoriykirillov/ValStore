@@ -16,6 +16,7 @@ file(MAKE_DIRECTORY "${report_directory}")
 
 function(add_microbenchmark group)
     add_executable(${group}_bench ${ARGN})
+    valstore_enable_warnings(${group}_bench)
     target_link_libraries(${group}_bench PRIVATE valstore::core benchmark::benchmark_main)
     target_include_directories(${group}_bench PRIVATE ${PROJECT_SOURCE_DIR}/src)
 
@@ -44,5 +45,6 @@ target_include_directories(ttl_bench PRIVATE ${PROJECT_SOURCE_DIR}/tests/unit/su
 
 if(UNIX)
     add_executable(session_bench server/session_bench.cpp)
+    valstore_enable_warnings(session_bench)
     target_link_libraries(session_bench PRIVATE valstore_app)
 endif()

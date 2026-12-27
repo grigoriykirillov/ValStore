@@ -14,6 +14,7 @@ add_library(
     database/storage/values/geo/index/detail/quad_tree.cpp
 )
 add_library(valstore::core ALIAS valstore_core)
+valstore_enable_warnings(valstore_core)
 
 target_compile_features(valstore_core PUBLIC cxx_std_23)
 if(VALSTORE_ENABLE_SIMD)

@@ -31,6 +31,7 @@ add_library(
 )
 target_include_directories(valstore_unit_objects PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(valstore_unit_objects PUBLIC valstore::core GTest::gmock)
+valstore_enable_warnings(valstore_unit_objects)
 
 add_executable(valstore_unit_tests)
 target_link_libraries(valstore_unit_tests PRIVATE valstore_unit_objects GTest::gmock_main)
@@ -47,16 +48,13 @@ add_library(
     integration/session_ut.cpp
 )
 target_link_libraries(valstore_integration_objects PUBLIC valstore_app GTest::gtest)
+valstore_enable_warnings(valstore_integration_objects)
 
 add_executable(valstore_integration_tests)
 target_link_libraries(valstore_integration_tests PRIVATE valstore_integration_objects GTest::gtest_main)
 gtest_discover_tests(valstore_integration_tests NO_PRETTY_VALUES)
 
 if(VALSTORE_TEST_TCP)
-    if(NOT TARGET valstore)
-        message(FATAL_ERROR "VALSTORE_TEST_TCP requires VALSTORE_BUILD_CLI")
-    endif()
-
     find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
     add_test(
         NAME server.tcp

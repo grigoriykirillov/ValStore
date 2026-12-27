@@ -7,6 +7,7 @@ endif()
 
 if(VALSTORE_BUILD_CLI)
     add_executable(valstore main.cpp)
+    valstore_enable_warnings(valstore)
     target_link_libraries(valstore PRIVATE valstore_app)
     set_target_properties(valstore PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
 endif()
