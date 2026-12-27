@@ -1,13 +1,24 @@
 name: Release
 
 on:
-  workflow_call:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to package (e.g. v1.0.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
 jobs:
   package:
+    if: github.event.deleted != true
     name: ${{ matrix.label }} · CLI
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
@@ -30,8 +41,16 @@ jobs:
     env:
       PLATFORM: ${{ matrix.platform }}
     steps:
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+            echo "::error::Expected a version tag such as v1.0.0."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
 
       - name: Configure Release
@@ -40,12 +59,15 @@ jobs:
             Linux) CXX=g++-15 cmake --preset release ;;
             macOS)
               unset LDFLAGS CPPFLAGS CXXFLAGS LIBRARY_PATH CPATH CPLUS_INCLUDE_PATH
-              CXX=/usr/bin/clang++ cmake --preset release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
+              export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+              xcodebuild -version
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              CXX=$(xcrun --find clang++) cmake --preset release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
               ;;
             Windows) cmake --preset release -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded ;;
           esac
           version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/release/CMakeCache.txt | tr -d '\r')
-          if [[ -z "$version" || "v$version" != "$GITHUB_REF_NAME" ]]; then
+          if [[ -z "$version" || "v$version" != "$RELEASE_TAG" ]]; then
             echo "::error::Release tag must match the CMake project version v$version."
             exit 1
           fi
@@ -71,7 +93,7 @@ jobs:
           cp LICENSE package/
           mkdir dist
           cd package
-          archive="../dist/valstore-$GITHUB_REF_NAME-$PLATFORM"
+          archive="../dist/valstore-$RELEASE_TAG-$PLATFORM"
           if [[ "$RUNNER_OS" == Windows ]]; then
             cmake -E tar cf "$archive.zip" --format=zip valstore.exe LICENSE
           else
@@ -106,6 +128,6 @@ jobs:
         run: |
           sha256sum valstore-*.tar.gz valstore-*.zip > SHA256SUMS
           sha256sum --check SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --draft --verify-tag --title "ValStore $GITHUB_REF_NAME" --generate-notes \
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --draft --verify-tag --title "ValStore $RELEASE_TAG" --generate-notes \
             valstore-*.tar.gz valstore-*.zip SHA256SUMS
