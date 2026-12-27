@@ -1,0 +1,205 @@
+name: ValStore checks
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.platform }} / ${{ matrix.mode }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: GCC
+            runner: ubuntu-26.04
+            mode: Release
+          - platform: Clang
+            runner: ubuntu-26.04
+            mode: Debug
+            scalar: true
+          - platform: Clang
+            runner: ubuntu-26.04
+            mode: ASan-UBSan
+            sanitizer: address,undefined
+          - platform: macOS
+            runner: macos-15
+            mode: Release
+          - platform: macOS
+            runner: macos-15
+            mode: TSan
+            sanitizer: thread
+          - platform: MSVC
+            runner: windows-2025
+            mode: Release
+
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      MODE: ${{ matrix.mode }}
+      ASAN_OPTIONS: halt_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      TSAN_OPTIONS: halt_on_error=1
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+
+      - name: Select compiler
+        run: |
+          case "$PLATFORM" in
+            GCC) echo "CXX=g++-15" >> "$GITHUB_ENV" ;;
+            Clang) echo "CXX=clang++-22" >> "$GITHUB_ENV" ;;
+            macOS)
+              if ! brew list --versions llvm >/dev/null; then brew install llvm; fi
+              prefix=$(brew --prefix llvm)
+              echo "CXX=$prefix/bin/clang++" >> "$GITHUB_ENV"
+              echo "LDFLAGS=-L$prefix/lib/c++ -Wl,-rpath,$prefix/lib/c++" >> "$GITHUB_ENV"
+              ;;
+          esac
+
+      - name: Configure C++23
+        env:
+          SANITIZER: ${{ matrix.sanitizer }}
+          SCALAR: ${{ matrix.scalar }}
+        run: |
+          config=Debug
+          if [[ "$MODE" == Release ]]; then config=Release; fi
+          if [[ -n "$SANITIZER" ]]; then
+            export CXXFLAGS="-fsanitize=$SANITIZER -fno-omit-frame-pointer"
+          fi
+          simd=ON
+          if [[ "$SCALAR" == true ]]; then simd=OFF; fi
+          echo "CONFIG=$config" >> "$GITHUB_ENV"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE="$config" \
+            -DVALSTORE_BUILD_TESTS=ON -DVALSTORE_TEST_TCP=ON \
+            -DVALSTORE_ENABLE_SIMD="$simd"
+
+      - name: Build and test
+        run: |
+          cmake --build build --config "$CONFIG" --parallel 2
+          ctest --test-dir build -C "$CONFIG" --output-on-failure --no-tests=error \
+            --timeout 120 --output-junit "$GITHUB_WORKSPACE/results.xml"
+
+      - name: Verify CLI output
+        if: "!matrix.sanitizer"
+        run: |
+          binary=build/bin/valstore
+          if [[ "$PLATFORM" == MSVC ]]; then
+            python benchmarks/cli/verify.py "build/bin/$CONFIG/valstore.exe"
+          else
+            python3 benchmarks/cli/verify.py "$binary"
+          fi
+
+      - name: Check FetchContent integration
+        if: matrix.mode == 'Release'
+        run: |
+          source_dir="$PWD"
+          if [[ "$PLATFORM" == MSVC ]]; then source_dir=$(cygpath -m "$PWD"); fi
+          cmake -S tests/consumer -B build/consumer -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_SOURCE_DIR_VALSTORE="$source_dir"
+          cmake --build build/consumer --config Release --parallel 2
+          ctest --test-dir build/consumer -C Release --output-on-failure --no-tests=error
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: tests-${{ matrix.platform }}-${{ matrix.mode }}-${{ inputs.revision }}
+          path: |
+            results.xml
+            build/Testing/Temporary/LastTest.log
+          if-no-files-found: error
+          retention-days: 14
+
+  coverage:
+    name: Clang / Coverage and lint
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+
+      - name: Set up LLVM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-22 clang-tidy-22
+          echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
+
+      - name: Run tests, measure coverage and lint
+        run: bash scripts/check.sh
+
+      - name: Summarize coverage
+        run: |
+          for suite in unit integration; do
+            echo "### $suite coverage"
+            echo '```'
+            cat "build/checks/reports/$suite/coverage.txt"
+            echo '```'
+          done >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-${{ inputs.revision }}
+          path: |
+            build/checks/reports/*/html/
+            build/checks/reports/*/coverage.json
+            build/checks/reports/*/tests.xml
+          if-no-files-found: error
+          retention-days: 14
+
+  benchmarks:
+    name: GCC / Benchmarks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    env:
+      CXX: g++-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+
+      - name: Build Release benchmarks
+        run: |
+          cmake --preset benchmarks -DVALSTORE_BUILD_CLI=ON
+          cmake --build --preset benchmarks --parallel 2
+
+      - name: Check registrations and measure workloads
+        run: |
+          python3 benchmarks/run.py --check
+          python3 benchmarks/run.py --output build/reports/micro
+          python3 benchmarks/cli/cli_bench.py --binary build/benchmarks/bin/valstore \
+            --scale 10 --runs 3 --save build/reports/cli.json
+
+      - name: Summarize timings
+        run: |
+          {
+            echo '### CLI timings'
+            echo '| Workload | Commands | Median (ms) |'
+            echo '|---|---:|---:|'
+            jq -r '.cases | to_entries[] | "| \(.key) | \(.value.commands) | \(.value.median_ms * 100 | round / 100) |"' build/reports/cli.json
+            jq -r '"\nGoogle Benchmark measured \(.cases | length) cases with \(.repetitions) repetitions each."' build/reports/micro/summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmarks-${{ inputs.revision }}
+          path: build/reports/
+          if-no-files-found: error
+          retention-days: 14

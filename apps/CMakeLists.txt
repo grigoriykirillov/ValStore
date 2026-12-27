@@ -5,7 +5,7 @@ if(WIN32)
     target_link_libraries(valstore_app INTERFACE ws2_32)
 endif()
 
-if(BUILD_CLI)
+if(VALSTORE_BUILD_CLI)
     add_executable(valstore main.cpp)
     target_link_libraries(valstore PRIVATE valstore_app)
     set_target_properties(valstore PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")

@@ -129,7 +129,7 @@ def main():
     if not args.binary:
         build = DEFAULT_BINARY.parents[1]
         subprocess.run(["cmake", "-S", ROOT, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
-                        "-DBUILD_CLI=ON", "-DBUILD_TESTS=OFF", "-DBUILD_BENCHMARKS=OFF"], check=True)
+                        "-DVALSTORE_BUILD_CLI=ON", "-DVALSTORE_BUILD_TESTS=OFF", "-DVALSTORE_BUILD_BENCHMARKS=OFF"], check=True)
         subprocess.run(["cmake", "--build", build, "--target", "valstore", "--parallel"], check=True)
     binary = (args.binary or DEFAULT_BINARY).resolve()
     report = {

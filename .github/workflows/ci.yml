@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.run_id || github.workflow }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  revisions:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      commits: ${{ steps.list.outputs.commits }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select pushed commits or the revision under test
+        id: list
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git rev-list --reverse "$BEFORE..$GITHUB_SHA" > commits.txt
+          fi
+          if [[ ! -s commits.txt ]]; then
+            echo "$GITHUB_SHA" > commits.txt
+          fi
+          echo "commits=$(jq -Rsc 'split("\n") | map(select(length > 0))' commits.txt)" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: revisions
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(needs.revisions.outputs.commits) }}
+    uses: ./.github/workflows/checks.yml
+    with:
+      revision: ${{ matrix.commit }}

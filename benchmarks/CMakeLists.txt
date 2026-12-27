@@ -1,30 +1,15 @@
-find_package(benchmark CONFIG QUIET)
-if(NOT TARGET benchmark::benchmark)
-    include(FetchContent)
+include(FetchContent)
 
-    FetchContent_Declare(
-        benchmark
-        GIT_REPOSITORY https://github.com/google/benchmark.git
-        GIT_TAG        v1.8.3
-    )
-    set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
-    set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
-    set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(benchmark)
+FetchContent_Declare(
+    benchmark
+    URL https://github.com/google/benchmark/archive/refs/tags/v1.10.0.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP ON
+    FIND_PACKAGE_ARGS 1.10 CONFIG
+)
 
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|AppleClang")
-        foreach(tgt benchmark benchmark_main)
-            if(TARGET ${tgt})
-                get_target_property(_opts ${tgt} COMPILE_OPTIONS)
-                if(_opts)
-                    list(REMOVE_ITEM _opts -Werror)
-                    set_target_properties(${tgt} PROPERTIES COMPILE_OPTIONS "${_opts}")
-                endif()
-                target_compile_options(${tgt} PRIVATE -Wno-c2y-extensions)
-            endif()
-        endforeach()
-    endif()
-endif()
+set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(benchmark)
 
 function(add_microbenchmark group)
     add_executable(${group}_bench ${ARGN})

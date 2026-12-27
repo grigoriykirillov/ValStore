@@ -1,4 +1,5 @@
-add_library(valstore_core STATIC
+add_library(
+    valstore_core STATIC
     database/database.cpp
     database/commands/registry.cpp
     database/commands/common.cpp
@@ -20,7 +21,9 @@ if(VALSTORE_ENABLE_SIMD)
 endif()
 
 target_include_directories(valstore_core
-    PUBLIC ${PROJECT_SOURCE_DIR}/include
+    PUBLIC
+        $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:include>
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 )
 target_link_libraries(valstore_core PUBLIC Threads::Threads)

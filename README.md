@@ -1,92 +1,91 @@
+<div align="center">
+
 # ValStore
 
-Встраиваемая база данных на C++23 с подмножеством команд Valkey. Хранит строки, списки, множества и географические точки в памяти процесса. Для ключей можно задавать TTL. При завершении процесса данные теряются.
+[![CI](https://github.com/grigoriykirillov/ValStore/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/grigoriykirillov/ValStore/actions/workflows/ci.yml)
+![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![In-memory](https://img.shields.io/badge/storage-in--memory-087F73?style=flat-square)
+![CMake](https://img.shields.io/badge/build-CMake-064F8C?style=flat-square&logo=cmake&logoColor=white)
+![Google Test](https://img.shields.io/badge/tests-Google%20Test-5C4B8A?style=flat-square)
+[![License: MIT](https://img.shields.io/badge/license-MIT-357A38?style=flat-square)](LICENSE)
 
-## Сборка и запуск
+</div>
 
-Для ядра и приложения нужны CMake 3.20+, Make и компилятор с поддержкой C++23, включая явный параметр объекта, `std::ranges::to` и `std::from_chars` для вещественных чисел.
+ValStore is an in-memory key-value database for C++23 applications. Developers can use it to cache session data, queue jobs, and find nearby locations. It runs inside your application or as a TCP server. Data lasts only as long as the process.
 
-```sh
-cmake --preset release
-cmake --build --preset release --parallel
-./build/release/bin/valstore --maxmemory 100mb
-```
+## Quick start
 
-```text
-> SET name Grigoriy
-OK
-> GET name
-"Grigoriy"
-> EXIT
-```
-
-При сборке лексер автоматически выбирает NEON для little-endian ARM64 или SSE2 для x86-64, если компилятор поддерживает эти инструкции и предоставляет нужные заголовки. В остальных случаях используется обычный C++23. Чтобы отключить интринсики, выполните `cmake --preset release -DVALSTORE_ENABLE_SIMD=OFF` и пересоберите проект. Настройка сохраняется в кеше CMake, вернуть автоматический выбор можно значением `ON`.
-
-По умолчанию память не ограничена. Лимит относится к оценке размера данных внутри базы. Память всего процесса может быть больше. При включённом лимите изменение крупной коллекции может потребовать временной копии для проверки размера.
-
-Для TCP запустите `./build/release/bin/valstore --port 6379`. Сервер принимает текстовые команды по одной на строку. По умолчанию сервер закрывает соединение, если отдельная операция чтения или отправки блокируется на 300 секунд. Задайте другое время в секундах через `--timeout 60` или отключите ограничение через `--timeout 0`. RESP и аутентификация отсутствуют. Сервер слушает все IPv4-интерфейсы, поэтому используйте его только в доверенной сети.
-
-## Встраивание
-
-Публичный заголовок — `<valstore/valstore.hpp>`, пространство имён — `valstore`. Пример предполагает, что исходники лежат в подкаталоге `ValStore` приложения.
-
-```cmake
-add_subdirectory(ValStore)
-target_link_libraries(app PRIVATE valstore::core)
-```
-
-С параметром CMake `-DBUILD_CLI=OFF` можно собрать только библиотеку. Ядро использует стандартную библиотеку C++ и собственную хеш-таблицу.
+A checkout service needs to remember a shopping cart's status for one minute. Create an empty directory and save this example as `main.cpp`. It reads the status before the key expires.
 
 ```cpp
 #include <iostream>
+
 #include <valstore/valstore.hpp>
 
 int main() {
     valstore::Database database;
-    database.execute("SET name Grigoriy");
-    auto reply = database.execute("GET name");
-    std::cout << valstore::formatter::Format(reply) << '\n';
+    database.execute("SET cart:42 pending");
+    database.execute("EXPIRE cart:42 60");
+
+    const auto status = database.execute("GET cart:42");
+    std::cout << valstore::formatter::Format(status) << '\n';
 }
 ```
 
-### Типизированные ответы
+### CMake integration
 
-`Reply` владеет данными ответа. Их можно читать после выполнения следующей команды и после уничтожения базы. Указатель из `get_if` принадлежит объекту ответа и действителен до его изменения или уничтожения.
+Save this as `CMakeLists.txt` alongside `main.cpp`. CMake downloads ValStore and builds only the library.
 
-```cpp
-const auto reply = database.execute("GET name");
+```cmake
+cmake_minimum_required(VERSION 3.24)
+project(cart LANGUAGES CXX)
 
-if (const auto* string = reply.get_if<valstore::Reply::String>()) {
-    std::cout << string->value;
-} else if (reply.is<valstore::Reply::Nil>()) {
-    std::cout << "Ключ отсутствует";
-}
+include(FetchContent)
+FetchContent_Declare(
+    valstore
+    GIT_REPOSITORY https://github.com/grigoriykirillov/ValStore.git
+    GIT_TAG main
+)
+FetchContent_MakeAvailable(valstore)
+
+add_executable(cart main.cpp)
+target_link_libraries(cart PRIVATE valstore::core)
 ```
 
-## Устройство проекта
+### Run the example
 
-- `include/valstore` содержит публичный API. `Database` в `src/database/database.cpp` выбирает команду, синхронизирует доступ к данным и запускает очистку истёкших ключей.
-- `src/protocol` разбирает ввод и форматирует ответы. Lexer выделяет сразу все аргументы. Обычные токены ссылаются на входную строку, экранированные используют буфер декодирования. Каждый поток переиспользует свои буферы.
-- `src/database/commands` группирует команды по типам данных. Команда преобразует аргументы по своей сигнатуре и проверяет дополнительные опции до изменения данных. Ссылки на токены действуют только во время выполнения команды. Обработчики чтения получают константную ссылку на хранилище. Все экземпляры базы используют общий неизменяемый реестр обработчиков. У каждой базы собственные данные и блокировки.
-- `src/database/storage` управляет ключами, TTL и учётом памяти. Ссылка на значение из `peek` действует до следующей модификации хранилища. При заданном лимите памяти хранилище проверяет суммарный размер изменений перед записью. В `src/containers/hash_map` находится собственная Robin Hood HashMap.
-- `src/database/storage/values` реализует операции над значениями. Для поиска по радиусу QuadTree отбирает кандидатов, затем геоиндекс проверяет точное расстояние по формуле гаверсинусов.
-- `apps` содержит консоль, чтение из файлов и TCP-сервер. Они работают через один API базы.
+On Ubuntu 26.04, use Git, CMake 3.24 or newer, Make, and GCC 15. Run these commands in the example directory. No browser is required.
 
-## Проверка
-
-```sh
-cmake --preset tests
-cmake --build --preset tests --parallel
-ctest --preset tests
-python3 benchmarks/cli/cli_bench.py --binary build/release/bin/valstore --scale 10 --baseline benchmarks/results/refactor-scale10.json
+```bash
+CXX=g++-15 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 4
+./build/cart
 ```
 
-Для автономной сборки тестов укажите путь к исходникам GoogleTest при конфигурации через `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/path/to/googletest`. Консоль сохраняет исходный формат с приглашением `> `. Бенчмарк проверяет полный вывод по сохранённым контрольным суммам.
+**Expected output**
 
-[Справочник команд](docs/commands.md) · [Тестирование](docs/testing.md) · [Методика и результаты замеров](benchmarks/README.md)
+```text
+"pending"
+```
 
-## Лицензия
+## Build and test ValStore
 
-Код и документация ValStore распространяются по [лицензии MIT](LICENSE).
+Start in a separate directory with Python 3.10+ and LLVM 22 on your PATH. The check script builds the Debug console, runs the tests with coverage, and runs clang-tidy. CMake fetches GoogleTest if needed.
 
-Входные данные в [tests/smoke](tests/smoke) предоставлены в рамках лабораторной работы и публикуются с разрешения правообладателей. Лицензия MIT проекта на эти данные не распространяется.
+```bash
+git clone https://github.com/grigoriykirillov/ValStore.git
+cd ValStore
+export PATH="/usr/lib/llvm-22/bin:$PATH"
+bash scripts/check.sh
+./build/checks/bin/valstore
+```
+
+Type `EXIT` to leave the console. The script prints coverage in the terminal and saves the HTML reports under `build/checks/reports/`.
+
+## Stress test
+
+From the ValStore repository root, run 12 workloads at 10× scale. The script builds ValStore in Release mode and prints the timings for three runs after a warm-up.
+
+```bash
+CXX=g++-15 python3 benchmarks/cli/cli_bench.py --scale 10 --runs 3 --save build/stress.json
+```
