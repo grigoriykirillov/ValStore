@@ -155,7 +155,7 @@ void Search(benchmark::State& state, bool ascending) {
     }
 }
 
-constexpr auto SearchCases = [](auto* benchmark) {
+constexpr auto kSearchCases = [](auto* benchmark) {
     benchmark->Args({1024, 1, 500, 5})->Args({16384, 1, 500, 5})
         ->Args({16384, 1, 5000, 20})->Args({16384, 1, 20000, 5})
         ->Args({16384, 1, 20000, 0})->Args({16384, 0, 5000, 5})
@@ -168,7 +168,7 @@ constexpr auto SearchCases = [](auto* benchmark) {
 BENCHMARK(Insert)->ArgsProduct({{1024, 16384}, {0, 1}});
 BENCHMARK(Move)->ArgsProduct({{1024, 4096, 16384}, {0, 1}});
 BENCHMARK(MoveCoincident)->Arg(1024)->Arg(4096)->Arg(16384);
-BENCHMARK_CAPTURE(Search, Ascending, true)->Apply(SearchCases);
-BENCHMARK_CAPTURE(Search, Descending, false)->Apply(SearchCases);
+BENCHMARK_CAPTURE(Search, Ascending, true)->Apply(kSearchCases);
+BENCHMARK_CAPTURE(Search, Descending, false)->Apply(kSearchCases);
 
 } // namespace

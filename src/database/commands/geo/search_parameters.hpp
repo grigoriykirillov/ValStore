@@ -16,13 +16,13 @@ class SearchParameters {
     using Index = storage::types::GeoSpatialIndex;
 
 public:
-    static std::expected<SearchParameters, Reply> parse(parser::Parser arguments) {
-        auto origin = parse_origin(arguments);
+    static std::expected<SearchParameters, Reply> Parse(parser::Parser arguments) {
+        auto origin = ParseOrigin(arguments);
         if (!origin) {
             return std::unexpected{std::move(origin.error())};
         }
 
-        auto radius = parse_radius(arguments);
+        auto radius = ParseRadius(arguments);
         if (!radius) {
             return std::unexpected{std::move(radius.error())};
         }
@@ -49,7 +49,7 @@ private:
     SearchParameters(Index::Point origin, double radius_meters)
         : origin_(origin), radius_meters_(radius_meters) {}
 
-    static std::expected<Index::Point, Reply> parse_origin(parser::Parser& arguments) {
+    static std::expected<Index::Point, Reply> ParseOrigin(parser::Parser& arguments) {
         auto origin = arguments.next_keyword();
         if (!origin) {
             return std::unexpected{Reply::Error{"Error: wrong number of arguments"}};
@@ -72,7 +72,7 @@ private:
         return point;
     }
 
-    static std::expected<double, Reply> parse_radius(parser::Parser& arguments) {
+    static std::expected<double, Reply> ParseRadius(parser::Parser& arguments) {
         auto shape = arguments.next_keyword();
         if (!shape) {
             return std::unexpected{Reply::Error{"Error: wrong number of arguments"}};
@@ -90,7 +90,7 @@ private:
             return std::unexpected{Reply::Error{"Error: radius must be non-negative"}};
         }
 
-        const auto unit = DistanceUnit::parse(*unit_name);
+        const auto unit = DistanceUnit::Parse(*unit_name);
         if (!unit) {
             return std::unexpected{Reply::Error{"Error: unsupported unit"}};
         }

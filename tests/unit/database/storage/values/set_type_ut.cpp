@@ -43,28 +43,28 @@ protected:
 };
 
 TEST_F(SetAlgebraTest, UnionIncludesSharedMemberOnce) {
-    EXPECT_THAT(SetType::unite(first, second).members(), UnorderedElementsAre("left", "shared", "right"));
-    EXPECT_THAT(SetType::unite(first, SetType{}).members(), UnorderedElementsAre("left", "shared"));
-    EXPECT_TRUE(SetType::unite().empty());
+    EXPECT_THAT(SetType::Unite(first, second).members(), UnorderedElementsAre("left", "shared", "right"));
+    EXPECT_THAT(SetType::Unite(first, SetType{}).members(), UnorderedElementsAre("left", "shared"));
+    EXPECT_TRUE(SetType::Unite().empty());
 }
 
 TEST_F(SetAlgebraTest, IntersectionHandlesAliasingAndDisjointSets) {
-    EXPECT_THAT(SetType::inter(first, second).members(), UnorderedElementsAre("shared"));
-    EXPECT_THAT(SetType::inter(first, first).members(), UnorderedElementsAre("left", "shared"));
+    EXPECT_THAT(SetType::Inter(first, second).members(), UnorderedElementsAre("shared"));
+    EXPECT_THAT(SetType::Inter(first, first).members(), UnorderedElementsAre("left", "shared"));
 
     ASSERT_TRUE(second.remove("shared"));
-    EXPECT_TRUE(SetType::inter(first, second).empty());
+    EXPECT_TRUE(SetType::Inter(first, second).empty());
 }
 
 TEST_F(SetAlgebraTest, DifferencePreservesOnlyUnsharedMembersOfFirstOperand) {
-    EXPECT_THAT(SetType::diff(first, second).members(), UnorderedElementsAre("left"));
-    EXPECT_THAT(SetType::diff(first).members(), UnorderedElementsAre("left", "shared"));
-    EXPECT_TRUE(SetType::diff(first, first).empty());
+    EXPECT_THAT(SetType::Diff(first, second).members(), UnorderedElementsAre("left"));
+    EXPECT_THAT(SetType::Diff(first).members(), UnorderedElementsAre("left", "shared"));
+    EXPECT_TRUE(SetType::Diff(first, first).empty());
 }
 
 TEST_F(SetAlgebraTest, MoveChangesBothOperandsOnlyWhenMemberExists) {
-    EXPECT_FALSE(SetType::move(first, second, "absent"));
-    EXPECT_TRUE(SetType::move(first, second, "left"));
+    EXPECT_FALSE(SetType::Move(first, second, "absent"));
+    EXPECT_TRUE(SetType::Move(first, second, "left"));
 
     EXPECT_THAT(first.members(), UnorderedElementsAre("shared"));
     EXPECT_THAT(second.members(), UnorderedElementsAre("left", "right", "shared"));
@@ -77,8 +77,8 @@ TEST(SetType, MoveUsesMemberBeforeErasingItsStorage) {
     source.add(name);
     const std::string_view member = *source.member_names().begin();
 
-    ASSERT_TRUE(SetType::move(source, source, member));
-    ASSERT_TRUE(SetType::move(source, destination, member));
+    ASSERT_TRUE(SetType::Move(source, source, member));
+    ASSERT_TRUE(SetType::Move(source, destination, member));
 
     EXPECT_TRUE(source.empty());
     EXPECT_EQ(source.member_bytes(), 0u);

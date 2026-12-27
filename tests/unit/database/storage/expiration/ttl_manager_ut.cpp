@@ -19,29 +19,29 @@ using TestTTL = TTLManager<FakeClock>;
 
 class TTLManagerTest : public testing::Test {
 protected:
-    void SetUp() override { FakeClock::reset(); }
+    void SetUp() override { FakeClock::Reset(); }
 };
 
 TEST_F(TTLManagerTest, DeadlineIsInclusiveAndRelativeToCurrentTime) {
-    FakeClock::advance(ms{500});
-    const auto deadline = TestTTL::make_expiry(ms{100});
+    FakeClock::Advance(ms{500});
+    const auto deadline = TestTTL::MakeExpiry(ms{100});
     EXPECT_EQ(deadline, FakeClock::now() + ms{100});
-    EXPECT_TRUE(TestTTL::is_expired(TestTTL::make_expiry(ms{0})));
+    EXPECT_TRUE(TestTTL::IsExpired(TestTTL::MakeExpiry(ms{0})));
 
-    FakeClock::advance(ms{99});
-    EXPECT_FALSE(TestTTL::is_expired(deadline));
-    FakeClock::advance(ms{1});
-    EXPECT_TRUE(TestTTL::is_expired(deadline));
+    FakeClock::Advance(ms{99});
+    EXPECT_FALSE(TestTTL::IsExpired(deadline));
+    FakeClock::Advance(ms{1});
+    EXPECT_TRUE(TestTTL::IsExpired(deadline));
 }
 
 TEST_F(TTLManagerTest, SaturatesAtClockLimits) {
-    FakeClock::set(FakeClock::time_point::max() - ms{1});
-    EXPECT_EQ(TestTTL::make_expiry(ms{2}), FakeClock::time_point::max());
+    FakeClock::Set(FakeClock::time_point::max() - ms{1});
+    EXPECT_EQ(TestTTL::MakeExpiry(ms{2}), FakeClock::time_point::max());
 
-    FakeClock::set(FakeClock::time_point::min() + ms{1});
-    EXPECT_EQ(TestTTL::make_expiry(ms{-2}), FakeClock::time_point::min());
-    EXPECT_EQ(TestTTL::remaining(FakeClock::time_point::max()), ms::max());
-    EXPECT_EQ(TestTTL::remaining(FakeClock::time_point::min()), ms::zero());
+    FakeClock::Set(FakeClock::time_point::min() + ms{1});
+    EXPECT_EQ(TestTTL::MakeExpiry(ms{-2}), FakeClock::time_point::min());
+    EXPECT_EQ(TestTTL::Remaining(FakeClock::time_point::max()), ms::max());
+    EXPECT_EQ(TestTTL::Remaining(FakeClock::time_point::min()), ms::zero());
 }
 
 TEST_F(TTLManagerTest, MatchesReferenceAfterReschedulingAndBulkExpiration) {
@@ -64,7 +64,7 @@ TEST_F(TTLManagerTest, MatchesReferenceAfterReschedulingAndBulkExpiration) {
             }
         }
 
-        FakeClock::advance(ms{round % 3 == 0 ? 20 : 1});
+        FakeClock::Advance(ms{round % 3 == 0 ? 20 : 1});
         std::vector<std::string> expected;
         std::optional<ms> next_delay;
         for (const auto& [key, deadline] : reference) {

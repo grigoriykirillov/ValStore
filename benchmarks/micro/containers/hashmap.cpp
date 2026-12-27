@@ -128,20 +128,20 @@ void Access(benchmark::State& state) {
     state.SetItemsProcessed(state.iterations() * operations);
 }
 
-constexpr auto InsertCases = [](auto* benchmark) {
+constexpr auto kInsertCases = [](auto* benchmark) {
     benchmark->ArgsProduct({{512, 8192, 12943}, {0, 1}});
 };
 
-constexpr auto FindCases = [](auto* benchmark) {
+constexpr auto kFindCases = [](auto* benchmark) {
     benchmark->ArgsProduct({{512, 12943}, {0, 50, 100}});
 };
 
 BENCHMARK_TEMPLATE(Insert, Dataset::Sequential)->Name("Insert/Integer")->Args({8192, 0})->Args({8192, 1});
 BENCHMARK_TEMPLATE(Insert, Dataset::Stride)->Name("Insert/Stride")->Args({8192, 0})->Args({8192, 1});
-BENCHMARK_TEMPLATE(Insert, Dataset::Random)->Name("Insert/Random")->Apply(InsertCases);
-BENCHMARK_TEMPLATE(Insert, Dataset::Strings)->Name("Insert/Short")->Apply(InsertCases);
-BENCHMARK_TEMPLATE(Access, Dataset::Random, Operation::Find)->Name("Find/Random")->Apply(FindCases);
-BENCHMARK_TEMPLATE(Access, Dataset::Strings, Operation::Find)->Name("Find/Short")->Apply(FindCases);
+BENCHMARK_TEMPLATE(Insert, Dataset::Random)->Name("Insert/Random")->Apply(kInsertCases);
+BENCHMARK_TEMPLATE(Insert, Dataset::Strings)->Name("Insert/Short")->Apply(kInsertCases);
+BENCHMARK_TEMPLATE(Access, Dataset::Random, Operation::Find)->Name("Find/Random")->Apply(kFindCases);
+BENCHMARK_TEMPLATE(Access, Dataset::Strings, Operation::Find)->Name("Find/Short")->Apply(kFindCases);
 BENCHMARK_TEMPLATE(Access, Dataset::Random, Operation::Erase)->Name("Erase/Random")->Arg(512)->Arg(12943);
 BENCHMARK_TEMPLATE(Access, Dataset::Strings, Operation::Erase)->Name("Erase/Short")->Arg(512)->Arg(12943);
 BENCHMARK_TEMPLATE(Access, Dataset::Random, Operation::Iterate)->Name("Iterate/Random")->Arg(8192);

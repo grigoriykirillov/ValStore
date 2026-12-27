@@ -161,14 +161,14 @@ BENCHMARK_CAPTURE(Tokenize, Short, "GET key", 2);
 BENCHMARK_CAPTURE(Tokenize, Quoted, R"(SET key "two words")", 3);
 BENCHMARK_CAPTURE(Tokenize, Escaped, R"(SET key "two\nwords")", 3);
 BENCHMARK_CAPTURE(Tokenize, Long, "EXISTS" + MakeArguments(128), 129);
-constexpr auto TokenLengths = [](auto* benchmark) {
+constexpr auto kTokenLengths = [](auto* benchmark) {
     for (int length : {0, 15, 16, 31, 32, 64, 4096}) {
         benchmark->Arg(length);
     }
 };
 
-BENCHMARK_CAPTURE(ScanToken, Word, false)->Apply(TokenLengths);
-BENCHMARK_CAPTURE(ScanToken, Quoted, true)->Apply(TokenLengths);
+BENCHMARK_CAPTURE(ScanToken, Word, false)->Apply(kTokenLengths);
+BENCHMARK_CAPTURE(ScanToken, Quoted, true)->Apply(kTokenLengths);
 BENCHMARK(ReadKey)->Arg(8)->Arg(32)->Arg(96)->Arg(4096);
 BENCHMARK(ParseNumbers);
 BENCHMARK(ParseStrings)->Arg(1)->Arg(8)->Arg(128);

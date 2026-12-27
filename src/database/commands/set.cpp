@@ -138,7 +138,7 @@ struct SInterCommand : ReadCommand<SInterCommand, SetKeys> {
         if (!sets) return sets.error();
 
         MemberViews matches;
-        Set::visit_intersection(*sets, [&](std::string_view member) {
+        Set::VisitIntersection(*sets, [&](std::string_view member) {
             matches.emplace(member, std::monostate{});
         });
 

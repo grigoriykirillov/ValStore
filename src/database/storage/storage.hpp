@@ -43,7 +43,7 @@ public:
 
     bool set(std::string_view key, StorageValue value, std::optional<duration> ttl = std::nullopt) {
         std::optional<time_point> expiry = ttl
-            ? std::make_optional(TTLManager<ClockType>::make_expiry(*ttl))
+            ? std::make_optional(TTLManager<ClockType>::MakeExpiry(*ttl))
             : std::nullopt;
         return write(key, std::move(value), expiry, false);
     }
@@ -87,7 +87,7 @@ public:
         std::string_view member)
     {
         auto source = store_.find(source_key);
-        if (source == store_.end() || !is_alive(source->second)) return false;
+        if (source == store_.end() || !IsAlive(source->second)) return false;
 
         auto* source_set = std::get_if<types::SetType>(&source->second.value);
         if (!source_set) return std::unexpected{ModifyError::WrongType};
@@ -95,11 +95,11 @@ public:
         if (source_key == destination_key) return true;
 
         const bool remove_source = source_set->size() == 1;
-        const size_t released = remove_source ? entry_bytes(source->first, source->second)
-                                              : types::SetType::member_cost(member);
+        const size_t released = remove_source ? EntryBytes(source->first, source->second)
+                                              : types::SetType::MemberCost(member);
 
         auto destination = store_.find(destination_key);
-        if (destination == store_.end() || !is_alive(destination->second)) {
+        if (destination == store_.end() || !IsAlive(destination->second)) {
             types::SetType created;
             created.add(std::string{member});
             if (!write(destination_key, std::move(created), std::nullopt, false, released)) {
@@ -200,11 +200,11 @@ public:
         for (const auto& [key, value] : changes) {
             auto position = store_.find(key);
             if (position != store_.end()) {
-                old_bytes += entry_bytes(position->first, position->second);
+                old_bytes += EntryBytes(position->first, position->second);
             }
             if (value) {
                 const auto& stored_key = position == store_.end() ? key : position->first;
-                new_bytes += entry_bytes(stored_key, Bytes(*value));
+                new_bytes += EntryBytes(stored_key, Bytes(*value));
             }
         }
 
@@ -223,7 +223,7 @@ public:
                 store_.insert({std::move(key), Entry{std::move(*value), {}}});
             } else {
                 position->second.value = std::move(*value);
-                if (!keep_ttl || !is_alive(position->second)) {
+                if (!keep_ttl || !IsAlive(position->second)) {
                     ttl_.cancel(position->second.expires_at);
                 }
             }
@@ -244,10 +244,10 @@ public:
 
     [[nodiscard]] std::optional<StorageValue> take(std::string_view key) {
         auto position = store_.find(key);
-        if (position == store_.end() || !is_alive(position->second)) {
+        if (position == store_.end() || !IsAlive(position->second)) {
             return std::nullopt;
         }
-        const size_t bytes = entry_bytes(position->first, position->second);
+        const size_t bytes = EntryBytes(position->first, position->second);
         StorageValue value = std::move(position->second.value);
         erase_entry(position, bytes);
 
@@ -259,7 +259,7 @@ public:
         if (position == store_.end()) {
             return false;
         }
-        erase_entry(position, entry_bytes(position->first, position->second));
+        erase_entry(position, EntryBytes(position->first, position->second));
 
         return true;
     }
@@ -283,7 +283,7 @@ public:
             return std::nullopt;
         }
 
-        return MemoryUnit{entry_bytes(position->first, position->second)};
+        return MemoryUnit{EntryBytes(position->first, position->second)};
     }
 
     [[nodiscard]] MemoryUnit memory_usage() const noexcept {
@@ -292,16 +292,16 @@ public:
 
     bool expire(std::string_view key, duration ttl) {
         auto position = store_.find(key);
-        if (position == store_.end() || !is_alive(position->second)) {
+        if (position == store_.end() || !IsAlive(position->second)) {
             return false;
         }
 
         if (ttl <= duration::zero()) {
-            erase_entry(position, entry_bytes(position->first, position->second));
+            erase_entry(position, EntryBytes(position->first, position->second));
             return true;
         }
 
-        auto expiry = TTLManager<ClockType>::make_expiry(ttl);
+        auto expiry = TTLManager<ClockType>::MakeExpiry(ttl);
         ttl_.replace(position->first, position->second.expires_at, expiry);
 
         return true;
@@ -321,7 +321,7 @@ public:
             return {true, std::nullopt};
         }
 
-        const auto remaining = TTLManager<ClockType>::remaining(*position->second.expires_at);
+        const auto remaining = TTLManager<ClockType>::Remaining(*position->second.expires_at);
         if (remaining <= duration::zero()) {
             return {false, std::nullopt};
         }
@@ -339,7 +339,7 @@ public:
         const auto now = ClockType::now();
         std::vector<Element> result;
         for (const auto& [key, entry] : store_) {
-            if (is_alive_at(entry, now) && predicate(std::string_view{key})) {
+            if (IsAliveAt(entry, now) && predicate(std::string_view{key})) {
                 result.emplace_back(key);
             }
         }
@@ -376,7 +376,7 @@ public:
     void active_expire_cycle() {
         ttl_.expire_due([&](const std::string& key) {
             auto position = store_.find(key);
-            memory_tracker_.remove(MemoryUnit{entry_bytes(position->first, position->second)});
+            memory_tracker_.remove(MemoryUnit{EntryBytes(position->first, position->second)});
             store_.erase(position);
         });
     }
@@ -398,7 +398,7 @@ private:
     template <typename Edit>
     ListEditResult edit_list(std::string_view key, Edit edit) {
         auto position = store_.find(key);
-        if (position == store_.end() || !is_alive(position->second)) {
+        if (position == store_.end() || !IsAlive(position->second)) {
             return std::unexpected{ListEditError::MissingKey};
         }
 
@@ -421,7 +421,7 @@ private:
     {
         auto position = store_.find(key);
         T* current = nullptr;
-        if (position != store_.end() && is_alive(position->second)) {
+        if (position != store_.end() && IsAlive(position->second)) {
             current = std::get_if<T>(&position->second.value);
             if (!current) {
                 return std::unexpected{ModifyError::WrongType};
@@ -452,7 +452,7 @@ private:
         if constexpr (!std::same_as<T, types::StringType>) {
             if (value.empty()) {
                 if (current) {
-                    erase_entry(position, entry_bytes(position->first, old_bytes));
+                    erase_entry(position, EntryBytes(position->first, old_bytes));
                 }
 
                 return result;
@@ -475,8 +475,8 @@ private:
     {
         auto position = store_.find(key);
         if (position != store_.end()) {
-            const size_t old_bytes = entry_bytes(position->first, position->second);
-            const size_t new_bytes = entry_bytes(position->first, Bytes(value));
+            const size_t old_bytes = EntryBytes(position->first, position->second);
+            const size_t new_bytes = EntryBytes(position->first, Bytes(value));
 
             if (!memory_tracker_.try_resize(old_bytes + released_bytes, new_bytes)) {
                 return false;
@@ -485,7 +485,7 @@ private:
             auto& current_expiry = position->second.expires_at;
             if (expiry) {
                 ttl_.replace(position->first, current_expiry, expiry);
-            } else if (current_expiry && (!keep_ttl || !is_alive(position->second))) {
+            } else if (current_expiry && (!keep_ttl || !IsAlive(position->second))) {
                 ttl_.cancel(current_expiry);
             }
 
@@ -495,7 +495,7 @@ private:
 
         Entry new_entry{std::move(value), {}};
         std::string owned_key{key};
-        if (!memory_tracker_.try_resize(released_bytes, entry_bytes(owned_key, new_entry))) {
+        if (!memory_tracker_.try_resize(released_bytes, EntryBytes(owned_key, new_entry))) {
             return false;
         }
 
@@ -510,25 +510,25 @@ private:
         store_.erase(position);
     }
 
-    static size_t entry_bytes(const std::string& key, size_t value_bytes) noexcept {
+    static size_t EntryBytes(const std::string& key, size_t value_bytes) noexcept {
         return key.capacity() + sizeof(Entry) + value_bytes;
     }
 
-    static size_t entry_bytes(const std::string& key, const Entry& entry) noexcept {
-        return entry_bytes(key, Bytes(entry.value));
+    static size_t EntryBytes(const std::string& key, const Entry& entry) noexcept {
+        return EntryBytes(key, Bytes(entry.value));
     }
 
-    static bool is_alive(const Entry& entry) noexcept {
+    static bool IsAlive(const Entry& entry) noexcept {
         return !entry.expires_at || *entry.expires_at > ClockType::now();
     }
 
-    static bool is_alive_at(const Entry& entry, time_point now) noexcept {
+    static bool IsAliveAt(const Entry& entry, time_point now) noexcept {
         return !entry.expires_at || *entry.expires_at > now;
     }
 
     typename EntryMap::const_iterator find_alive(std::string_view key) const {
         auto position = store_.find(key);
-        if (position == store_.cend() || !is_alive(position->second)) {
+        if (position == store_.cend() || !IsAlive(position->second)) {
             return store_.cend();
         }
 

@@ -88,7 +88,7 @@ void EditList(benchmark::State& state) {
     state.SetItemsProcessed(state.iterations() * kBatchSize);
 }
 
-constexpr auto RangeCases = [](auto* benchmark) {
+constexpr auto kRangeCases = [](auto* benchmark) {
     benchmark->Args({64, 8});
     for (int size : {1024, 8192}) {
         benchmark->Args({size, 8})->Args({8192, size});
@@ -96,7 +96,7 @@ constexpr auto RangeCases = [](auto* benchmark) {
     benchmark->Args({4096, 4096});
 };
 
-BENCHMARK(ReadRange)->Apply(RangeCases);
+BENCHMARK(ReadRange)->Apply(kRangeCases);
 BENCHMARK_TEMPLATE(EditList, Edit::Insert)->ArgsProduct({{64, 4096}, {0, 1}})->Iterations(8);
 BENCHMARK_TEMPLATE(EditList, Edit::Replace)->ArgsProduct({{64, 4096}, {0, 1}})->Iterations(8);
 BENCHMARK_TEMPLATE(EditList, Edit::Pop)->Args({64, 0})->Args({4096, 0})->Iterations(8);

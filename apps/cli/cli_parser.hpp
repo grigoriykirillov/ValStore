@@ -44,7 +44,7 @@ private:
     bool help_ = false;
     std::string error_;
 
-    static std::string_view consume(Arguments& arguments) {
+    static std::string_view Consume(Arguments& arguments) {
         const std::string_view argument = arguments.front();
         arguments = arguments.subspan(1);
         return argument;
@@ -52,7 +52,7 @@ private:
 
     void parse(Arguments arguments) {
         while (!arguments.empty() && valid()) {
-            const auto option = consume(arguments);
+            const auto option = Consume(arguments);
             if (option == "--help" || option == "-h") {
                 help_ = true;
                 return;
@@ -79,7 +79,7 @@ private:
             return std::nullopt;
         }
 
-        const auto text = consume(arguments);
+        const auto text = Consume(arguments);
         Number value{};
         const auto [position, error] = std::from_chars(text.data(), text.data() + text.size(), value);
         if (error != std::errc{} || position != text.data() + text.size() || value > maximum) {
@@ -96,11 +96,11 @@ private:
             return;
         }
 
-        std::string text{consume(arguments)};
+        std::string text{Consume(arguments)};
         if (!arguments.empty()) {
             const std::string_view unit = arguments.front();
             if (unit == "b" || unit == "kb" || unit == "mb" || unit == "gb") {
-                text += consume(arguments);
+                text += Consume(arguments);
             }
         }
 

@@ -19,7 +19,7 @@ public:
     FileInputBuffer(const FileInputBuffer&) = delete;
     FileInputBuffer& operator=(const FileInputBuffer&) = delete;
 
-    [[nodiscard]] static bool supports(std::FILE* file) noexcept {
+    [[nodiscard]] static bool Supports(std::FILE* file) noexcept {
 #ifdef _WIN32
         (void)file;
         return false;

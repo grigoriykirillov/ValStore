@@ -71,7 +71,7 @@ struct GeoDistCommand : ReadCommand<GeoDistCommand, parser::Parser> {
         std::optional<DistanceUnit> unit;
         if (parser.has_more()) {
             auto name = parser.next_keyword();
-            unit = DistanceUnit::parse(*name);
+            unit = DistanceUnit::Parse(*name);
             if (!unit) return Reply::Error{"Error: unsupported unit provided"};
         }
 
@@ -161,7 +161,7 @@ using GeoIndex = storage::types::GeoSpatialIndex;
 std::expected<std::vector<GeoIndex::SearchResult>, Reply> Search(
     const storage::Storage<>& storage, std::string_view key, parser::Parser arguments)
 {
-    auto parameters = SearchParameters::parse(arguments);
+    auto parameters = SearchParameters::Parse(arguments);
     if (!parameters) {
         return std::unexpected{std::move(parameters.error())};
     }

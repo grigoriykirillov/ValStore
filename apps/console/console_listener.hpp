@@ -21,7 +21,7 @@ public:
     explicit ConsoleListener(std::ostream& output) : output_(output) {}
 
     bool run(Database& database) {
-        if (detail::FileInputBuffer::supports(stdin)) {
+        if (detail::FileInputBuffer::Supports(stdin)) {
             detail::FileInputBuffer buffer{stdin};
             run(database, buffer);
             return std::ferror(stdin) == 0;

@@ -29,7 +29,7 @@ static StorageValue StringValue(std::string value) {
 class StorageTest : public testing::Test {
 protected:
     TestStorage storage;
-    void SetUp() override { FakeClock::reset(); }
+    void SetUp() override { FakeClock::Reset(); }
 };
 
 TEST_F(StorageTest, OverwriteReplacesValueWithoutAddingAKey) {
@@ -61,7 +61,7 @@ TEST_F(StorageTest, EraseRemovesOnlyExistingKeys) {
 TEST_F(StorageTest, ExpiredKeyRemainsAllocatedUntilActiveExpiry) {
     ASSERT_TRUE(storage.set("key", StringValue("value"), ms{100}));
     const auto usage = storage.memory_usage();
-    FakeClock::advance(ms{100});
+    FakeClock::Advance(ms{100});
     EXPECT_FALSE(storage.get("key"));
     EXPECT_EQ(storage.size(), 1u);
     EXPECT_EQ(storage.memory_usage(), usage);
@@ -86,7 +86,7 @@ TEST_F(StorageTest, BatchRemovalCancelsOnlyDeletedDeadlines) {
     EXPECT_EQ(storage.memory_usage("kept"), storage.memory_usage());
     EXPECT_EQ(storage.time_until_next_expiry(), ms{200});
 
-    FakeClock::advance(ms{200});
+    FakeClock::Advance(ms{200});
     EXPECT_FALSE(storage.take("kept"));
     storage.active_expire_cycle();
     EXPECT_EQ(storage.memory_usage().bytes(), 0u);
@@ -94,14 +94,14 @@ TEST_F(StorageTest, BatchRemovalCancelsOnlyDeletedDeadlines) {
 
 TEST_F(StorageTest, ReadsAgreeAboutVisibilityAtTheDeadline) {
     ASSERT_TRUE(storage.set("key", StringValue("value"), ms{100}));
-    FakeClock::advance(ms{99});
+    FakeClock::Advance(ms{99});
     EXPECT_TRUE(storage.get("key"));
     EXPECT_TRUE(storage.exists("key"));
     EXPECT_EQ(storage.type("key"), "string");
     EXPECT_TRUE(storage.memory_usage("key"));
     EXPECT_THAT(storage.keys(), testing::ElementsAre("key"));
 
-    FakeClock::advance(ms{1});
+    FakeClock::Advance(ms{1});
     EXPECT_FALSE(storage.get("key"));
     EXPECT_FALSE(storage.exists("key"));
     EXPECT_FALSE(storage.type("key"));
@@ -114,19 +114,19 @@ TEST_F(StorageTest, ReschedulingReplacesBothEarlierAndLaterDeadlines) {
     EXPECT_FALSE(storage.remaining_ttl("key"));
     ASSERT_TRUE(storage.expire("key", ms{100}));
     ASSERT_TRUE(storage.expire("key", ms{1000}));
-    FakeClock::advance(ms{300});
+    FakeClock::Advance(ms{300});
     EXPECT_EQ(storage.remaining_ttl("key"), ms{700});
 
     ASSERT_TRUE(storage.expire("key", ms{50}));
     EXPECT_EQ(storage.remaining_ttl("key"), ms{50});
-    FakeClock::advance(ms{50});
+    FakeClock::Advance(ms{50});
     EXPECT_FALSE(storage.remaining_ttl("key"));
     EXPECT_FALSE(storage.get("key"));
 }
 
 TEST_F(StorageTest, EraseExpiredKeyDirectly) {
     storage.set("k", StringValue("v"), ms{100});
-    FakeClock::advance(ms{100});
+    FakeClock::Advance(ms{100});
     EXPECT_TRUE(storage.erase("k"));
     EXPECT_EQ(storage.size(), 0u);
 }
@@ -164,10 +164,10 @@ TEST_F(StorageTest, TakeAccountsForValueBeforeMove) {
 
 TEST_F(StorageTest, UpdateKeepsAbsoluteDeadline) {
     storage.set("key", StringValue("v"), ms{100});
-    FakeClock::advance(ms{50});
+    FakeClock::Advance(ms{50});
     ASSERT_TRUE(storage.update("key", StringValue("other")));
     EXPECT_EQ(storage.remaining_ttl("key"), ms{50});
-    FakeClock::advance(ms{50});
+    FakeClock::Advance(ms{50});
     storage.active_expire_cycle();
     EXPECT_EQ(storage.memory_usage().bytes(), 0u);
 }
@@ -176,7 +176,7 @@ TEST_F(StorageTest, UpdateAfterExpiryDoesNotKeepTheOldDeadline) {
     ASSERT_TRUE(storage.set("key", StringValue("old"), ms{10}));
     const auto usage = storage.memory_usage();
     storage.set_maxmemory(usage);
-    FakeClock::advance(ms{10});
+    FakeClock::Advance(ms{10});
 
     ASSERT_TRUE(storage.update("key", StringValue("new")));
     EXPECT_FALSE(storage.time_until_next_expiry());
@@ -195,7 +195,7 @@ TEST_F(StorageTest, ReplacingOrDeletingKeyCancelsScheduledExpiry) {
     EXPECT_EQ(storage.time_until_next_expiry(), ms{500});
     ASSERT_TRUE(storage.set("k", StringValue("new")));
     EXPECT_FALSE(storage.time_until_next_expiry());
-    FakeClock::advance(ms{500});
+    FakeClock::Advance(ms{500});
     storage.active_expire_cycle();
     ASSERT_TRUE(storage.exists("k"));
 
@@ -209,7 +209,7 @@ TEST_F(StorageTest, SharedDeadlinesAreIndependent) {
     storage.set("b", StringValue("b"), ms{50});
     storage.set("c", StringValue("c"), ms{50});
     ASSERT_TRUE(storage.expire("b", ms{100}));
-    FakeClock::advance(ms{50});
+    FakeClock::Advance(ms{50});
     storage.active_expire_cycle();
     EXPECT_EQ(storage.size(), 1u);
     EXPECT_TRUE(storage.exists("b"));
@@ -222,7 +222,7 @@ TEST_F(StorageTest, RemoveMembersPreservesDeadlineAndAccountsForDuplicates) {
     members.add("second");
     ASSERT_TRUE(storage.set("set", std::move(members), ms{50}));
     storage.set_maxmemory(storage.memory_usage());
-    FakeClock::advance(ms{10});
+    FakeClock::Advance(ms{10});
 
     auto removed = storage.remove_members("set", std::array{"first", "missing", "first"});
     ASSERT_TRUE(removed);
@@ -264,7 +264,7 @@ TEST_F(StorageTest, PopWorksAfterLimitIsLoweredBelowUsage) {
 TEST_F(StorageTest, RemovalIgnoresExpiredValuesBeforeTypeCheck) {
     ASSERT_TRUE(storage.set("key", StringValue("value"), ms{5}));
     storage.set_maxmemory(storage.memory_usage());
-    FakeClock::advance(ms{5});
+    FakeClock::Advance(ms{5});
 
     EXPECT_EQ(storage.remove_members("key", std::array{"member"}).value(), 0u);
     EXPECT_FALSE(storage.pop("key", TestStorage::ListEnd::Left).value());
@@ -360,7 +360,7 @@ TEST_F(StorageTest, IndependentDeadlinesAfterCopyAndRehash) {
     ASSERT_TRUE(copy.erase("5"));
     ASSERT_TRUE(copy.set("new", StringValue("value"), ms{15}));
 
-    FakeClock::advance(ms{10});
+    FakeClock::Advance(ms{10});
     storage.active_expire_cycle();
     copy.active_expire_cycle();
     EXPECT_EQ(storage.size(), 1024u);
@@ -370,7 +370,7 @@ TEST_F(StorageTest, IndependentDeadlinesAfterCopyAndRehash) {
 
     storage.flush();
     ASSERT_TRUE(storage.set("fresh", StringValue("entry"), ms{5}));
-    FakeClock::advance(ms{20});
+    FakeClock::Advance(ms{20});
     storage.active_expire_cycle();
     copy.active_expire_cycle();
     EXPECT_EQ(storage.size(), 0u);
@@ -410,7 +410,7 @@ TEST_F(StorageTest, ListEditsChargeOnlyGrowthAndPreserveExpiry) {
     EXPECT_EQ(storage.memory_usage("items"), exact);
     EXPECT_THAT(std::get<ListType>(*storage.peek("items")).range(0, -1), testing::ElementsAre("pivot", "new", "x"));
 
-    FakeClock::advance(ms{50});
+    FakeClock::Advance(ms{50});
     storage.active_expire_cycle();
     EXPECT_EQ(storage.memory_usage().bytes(), 0u);
 }
@@ -421,7 +421,7 @@ TEST_F(StorageTest, ListEditsDoNotReviveExpiredValues) {
     EXPECT_EQ(storage.set_list_item("key", 0, "x"), std::unexpected{Error::WrongType});
     EXPECT_EQ(storage.insert_list_item("key", true, "pivot", "x"), std::unexpected{Error::WrongType});
 
-    FakeClock::advance(ms{1});
+    FakeClock::Advance(ms{1});
     EXPECT_EQ(storage.set_list_item("key", 0, "x"), std::unexpected{Error::MissingKey});
     EXPECT_EQ(storage.insert_list_item("key", true, "pivot", "x"), std::unexpected{Error::MissingKey});
     EXPECT_FALSE(storage.exists("key"));
@@ -440,7 +440,7 @@ TEST_F(StorageTest, MoveChecksNetGrowthAndPreservesBothDeadlines) {
     ASSERT_TRUE(storage.set("target", destination, ms{80}));
     const auto before = storage.memory_usage();
     const auto original = GetBytes(source) + GetBytes(destination);
-    ASSERT_TRUE(SetType::move(source, destination, "transfer"));
+    ASSERT_TRUE(SetType::Move(source, destination, "transfer"));
     const auto after = GetBytes(source) + GetBytes(destination);
     ASSERT_GT(after, original);
 
@@ -468,13 +468,13 @@ TEST_F(StorageTest, MoveLastMemberReusesBudgetAndCancelsExpiredDestination) {
     ASSERT_TRUE(storage.set("source", source, ms{20}));
     ASSERT_TRUE(storage.set("target", StringValue("stale"), ms{5}));
     storage.set_maxmemory(*storage.memory_usage("source"));
-    FakeClock::advance(ms{5});
+    FakeClock::Advance(ms{5});
 
     ASSERT_TRUE(storage.move_member("source", "target", "member").value());
     EXPECT_FALSE(storage.exists("source"));
     EXPECT_EQ(storage.memory_usage(), *storage.memory_usage("target"));
     EXPECT_FALSE(storage.time_until_next_expiry());
-    FakeClock::advance(ms{30});
+    FakeClock::Advance(ms{30});
     storage.active_expire_cycle();
     EXPECT_TRUE(std::get<SetType>(*storage.peek("target")).is_member("member"));
 }

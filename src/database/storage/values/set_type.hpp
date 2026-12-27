@@ -25,7 +25,7 @@ class SetType final {
     static constexpr size_t kSlotBytes = sizeof(std::string) + sizeof(std::monostate);
 
 public:
-    static constexpr size_t member_cost(std::string_view member) noexcept {
+    static constexpr size_t MemberCost(std::string_view member) noexcept {
         return member.size() + sizeof(std::monostate);
     }
 
@@ -34,11 +34,11 @@ public:
         size_t count = 0;
         size_t remaining = available;
         for (auto&& member : members) {
-            if (member_cost(member) > remaining) {
+            if (MemberCost(member) > remaining) {
                 return distinct_members_fit(members, available);
             }
 
-            remaining -= member_cost(member);
+            remaining -= MemberCost(member);
             ++count;
         }
 
@@ -89,7 +89,7 @@ public:
     }
 
     template <std::same_as<SetType>... Sets>
-    static SetType unite(const Sets&... sets) {
+    static SetType Unite(const Sets&... sets) {
         SetType result;
         (std::invoke(
             [&](const SetType& source) {
@@ -102,7 +102,7 @@ public:
     }
 
     template <typename Visitor>
-    static void visit_intersection(std::span<const SetType* const> sets, Visitor visit) {
+    static void VisitIntersection(std::span<const SetType* const> sets, Visitor visit) {
         if (sets.empty() || std::ranges::contains(sets, nullptr)) {
             return;
         }
@@ -118,9 +118,9 @@ public:
     }
 
     template <std::same_as<SetType> First, std::same_as<SetType>... Rest>
-    static SetType inter(const First& first, const Rest&... rest) {
+    static SetType Inter(const First& first, const Rest&... rest) {
         SetType result;
-        visit_intersection(std::array{&first, &rest...}, [&](const auto& member) {
+        VisitIntersection(std::array{&first, &rest...}, [&](const auto& member) {
             result.add(member);
         });
 
@@ -128,7 +128,7 @@ public:
     }
 
     template <std::same_as<SetType> First, std::same_as<SetType>... Rest>
-    static SetType diff(const First& first, const Rest&... rest) {
+    static SetType Diff(const First& first, const Rest&... rest) {
         SetType result;
         for (const auto& [key, _] : first.data_) {
             if (!(rest.data_.contains(key) || ...)) {
@@ -139,7 +139,7 @@ public:
         return result;
     }
 
-    static bool move(SetType& source, SetType& destination, std::string_view member) {
+    static bool Move(SetType& source, SetType& destination, std::string_view member) {
         auto position = source.data_.find(member);
         if (position == source.data_.end()) {
             return false;
@@ -191,10 +191,10 @@ private:
                 continue;
             }
 
-            if (member_cost(member) > available) {
+            if (MemberCost(member) > available) {
                 return false;
             }
-            available -= member_cost(member);
+            available -= MemberCost(member);
         }
 
         return slots_fit(pending.size(), available);

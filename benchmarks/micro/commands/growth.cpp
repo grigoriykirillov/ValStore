@@ -82,23 +82,23 @@ void Intersect(benchmark::State& state) {
     }
 }
 
-constexpr auto GrowthCases = [](auto* benchmark) {
+constexpr auto kGrowthCases = [](auto* benchmark) {
     for (int size : {64, 4096}) {
         benchmark->Args({size, 0, 0})->Args({size, 1, 0})->Args({size, 1, 1});
     }
 };
 
-constexpr auto IntersectionCases = [](auto* benchmark) {
+constexpr auto kIntersectionCases = [](auto* benchmark) {
     benchmark->Args({8, 4096, 0})->Args({8, 4096, 8})->Args({256, 4096, 128});
     for (int size : {1024, 8192}) {
         benchmark->Args({size, 8192, 8})->Args({8192, 8192, size});
     }
 };
 
-BENCHMARK_CAPTURE(Grow, Set, "SADD")->Apply(GrowthCases)->Iterations(32);
-BENCHMARK_CAPTURE(Grow, Left, "LPUSH")->Apply(GrowthCases)->Iterations(32);
-BENCHMARK_CAPTURE(Grow, Right, "RPUSH")->Apply(GrowthCases)->Iterations(32);
+BENCHMARK_CAPTURE(Grow, Set, "SADD")->Apply(kGrowthCases)->Iterations(32);
+BENCHMARK_CAPTURE(Grow, Left, "LPUSH")->Apply(kGrowthCases)->Iterations(32);
+BENCHMARK_CAPTURE(Grow, Right, "RPUSH")->Apply(kGrowthCases)->Iterations(32);
 BENCHMARK_CAPTURE(Grow, Duplicate, "SADD", true)->Args({4096, 1, 0})->Iterations(32);
-BENCHMARK(Intersect)->Apply(IntersectionCases);
+BENCHMARK(Intersect)->Apply(kIntersectionCases);
 
 } // namespace

@@ -53,7 +53,7 @@ void Deadlines(benchmark::State& state) {
 
     for (auto _ : state) {
         state.PauseTiming();
-        Clock::reset();
+        Clock::Reset();
         storage.flush();
         for (const auto& request : requests) {
             if constexpr (operation == Operation::Schedule) {
@@ -64,7 +64,7 @@ void Deadlines(benchmark::State& state) {
         }
 
         if constexpr (operation == Operation::Expire) {
-            Clock::advance(duration * state.range(3) / 100);
+            Clock::Advance(duration * state.range(3) / 100);
         }
         state.ResumeTiming();
 
@@ -118,12 +118,12 @@ void ExpireCycle(benchmark::State& state) {
     for (auto _ : state) {
         state.PauseTiming();
         storage.flush();
-        Clock::reset();
+        Clock::Reset();
         for (int index = 0; index < kPoolSize; ++index) {
             const auto deadline = index < expired ? std::chrono::milliseconds{1} : std::chrono::milliseconds{2};
             storage.set(requests[index].key, StringType{std::string(16, 'x')}, deadline);
         }
-        Clock::advance(std::chrono::milliseconds{1});
+        Clock::Advance(std::chrono::milliseconds{1});
         state.ResumeTiming();
 
         storage.active_expire_cycle();
@@ -137,14 +137,14 @@ void ExpireCycle(benchmark::State& state) {
 }
 BENCHMARK(ExpireCycle)->Arg(0)->Arg(50)->Arg(100)->Iterations(50);
 
-constexpr auto DeadlineCases = [](auto* benchmark) {
+constexpr auto kDeadlineCases = [](auto* benchmark) {
     benchmark->Args({1024, 1, 0})->Args({10000, 0, 0})->Args({10000, 1, 0})
         ->Args({10000, 2, 0})->Args({10000, 2, 1});
 };
 
-BENCHMARK_TEMPLATE(Deadlines, Operation::Schedule)->Apply(DeadlineCases)->Iterations(5);
-BENCHMARK_TEMPLATE(Deadlines, Operation::Reschedule)->Apply(DeadlineCases)->Iterations(5);
-BENCHMARK_TEMPLATE(Deadlines, Operation::Cancel)->Apply(DeadlineCases)->Iterations(5);
+BENCHMARK_TEMPLATE(Deadlines, Operation::Schedule)->Apply(kDeadlineCases)->Iterations(5);
+BENCHMARK_TEMPLATE(Deadlines, Operation::Reschedule)->Apply(kDeadlineCases)->Iterations(5);
+BENCHMARK_TEMPLATE(Deadlines, Operation::Cancel)->Apply(kDeadlineCases)->Iterations(5);
 BENCHMARK_TEMPLATE(Deadlines, Operation::Expire)->Args({10000, 0, 0, 100})
     ->Args({10000, 1, 0, 100})->Args({10000, 2, 0, 1})->Args({10000, 2, 0, 50})
     ->Args({10000, 2, 0, 100})->Args({10000, 2, 1, 100})

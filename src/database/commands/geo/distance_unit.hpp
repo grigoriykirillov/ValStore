@@ -7,7 +7,7 @@ namespace valstore::commands::detail {
 
 class DistanceUnit {
 public:
-    static constexpr std::optional<DistanceUnit> parse(std::string_view name) noexcept {
+    static constexpr std::optional<DistanceUnit> Parse(std::string_view name) noexcept {
         if (name == "M") return DistanceUnit{1.0, 1.0};
         if (name == "KM") return DistanceUnit{1000.0, 1.0};
         if (name == "MI") return DistanceUnit{1609.344, 1.0};

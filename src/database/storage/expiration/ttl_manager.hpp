@@ -30,24 +30,24 @@ public:
         typename Heap::Handle handle_ = Heap::kInvalid;
     };
 
-    [[nodiscard]] static time_point now() noexcept {
+    [[nodiscard]] static time_point Now() noexcept {
         return ClockType::now();
     }
 
-    [[nodiscard]] static time_point make_expiry(duration ttl) noexcept {
-        const auto start = now();
+    [[nodiscard]] static time_point MakeExpiry(duration ttl) noexcept {
+        const auto start = Now();
         if (ttl > duration::zero() && start > time_point::max() - ttl) return time_point::max();
         if (ttl < duration::zero() && start < time_point::min() - ttl) return time_point::min();
 
         return start + ttl;
     }
 
-    [[nodiscard]] static bool is_expired(time_point at) noexcept {
-        return now() >= at;
+    [[nodiscard]] static bool IsExpired(time_point at) noexcept {
+        return Now() >= at;
     }
 
-    [[nodiscard]] static duration remaining(time_point deadline) noexcept {
-        const auto start = now();
+    [[nodiscard]] static duration Remaining(time_point deadline) noexcept {
+        const auto start = Now();
         if (deadline <= start) return duration::zero();
         if (start < time_point{} && deadline > start + duration::max()) return duration::max();
 
@@ -83,13 +83,13 @@ public:
     }
 
     [[nodiscard]] std::optional<duration> next_delay() const noexcept {
-        return next_deadline().transform(remaining);
+        return next_deadline().transform(Remaining);
     }
 
     template <typename Erase>
     void expire_due(Erase&& erase) {
         if (deadlines_.earliest()) {
-            deadlines_.expire_due(now(), std::forward<Erase>(erase));
+            deadlines_.expire_due(Now(), std::forward<Erase>(erase));
         }
     }
 

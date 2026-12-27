@@ -175,7 +175,7 @@ void MoveMember(benchmark::State& state) {
     state.SetItemsProcessed(2 * state.iterations());
 }
 
-constexpr auto AlgebraCases = [](auto* benchmark) {
+constexpr auto kAlgebraCases = [](auto* benchmark) {
     for (int overlap : {0, 50, 100}) {
         benchmark->Args({4096, 4096, 2, overlap, 8});
     }
@@ -186,9 +186,9 @@ constexpr auto AlgebraCases = [](auto* benchmark) {
     benchmark->Args({1, 8, 4, 0, 8});
 };
 
-BENCHMARK_CAPTURE(Algebra, Difference, "SDIFF")->Apply(AlgebraCases);
-BENCHMARK_CAPTURE(Algebra, Intersection, "SINTER")->Apply(AlgebraCases);
-BENCHMARK_CAPTURE(Algebra, Union, "SUNION")->Apply(AlgebraCases);
+BENCHMARK_CAPTURE(Algebra, Difference, "SDIFF")->Apply(kAlgebraCases);
+BENCHMARK_CAPTURE(Algebra, Intersection, "SINTER")->Apply(kAlgebraCases);
+BENCHMARK_CAPTURE(Algebra, Union, "SUNION")->Apply(kAlgebraCases);
 BENCHMARK_CAPTURE(ReadSet, Members, "SMEMBERS items")->ArgsProduct({{64, 4096}, {8, 128}});
 BENCHMARK_CAPTURE(ReadSet, Hit, "SISMEMBER items xxxxxxx0", true)->Args({4096, 8});
 BENCHMARK_CAPTURE(ReadSet, Miss, "SISMEMBER items xxxxxxxx")->Args({4096, 8});
