@@ -57,7 +57,7 @@ INSTANTIATE_TEST_SUITE_P(Startup, CliOptionsTest, testing::Values(
     OptionCase{"TimeoutOverflow", {"--timeout", "4294968"}, {}, 0, false, "Error: invalid --timeout value: 4294968"},
     OptionCase{"SeparateUnit", {"-p", "6379", "-m", "2", "mb"}, 6379, 2 * 1024 * 1024},
     OptionCase{"AttachedUnit", {"--maxmemory", "4kb", "--port", "1"}, 1, 4096},
-    OptionCase{"Gigabyte", {"-m", "1", "gb"}, {}, 1024 * 1024 * 1024},
+    OptionCase{"Gigabyte", {"-m", "1", "GB"}, {}, 1024 * 1024 * 1024},
     OptionCase{"Bytes", {"-m", "12", "b"}, {}, 12},
     OptionCase{"InvalidSuffix", {"-m", "1mx"}, {}, 0, false, "Error: invalid --maxmemory value: 1mx"},
     OptionCase{"MissingPort", {"-p"}, {}, 0, false, "Error: --port requires a value"},

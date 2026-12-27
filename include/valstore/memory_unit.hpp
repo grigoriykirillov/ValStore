@@ -1,12 +1,12 @@
 #pragma once
 
 #include <charconv>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
 #include <string_view>
-#include <compare>
 
 namespace valstore::storage {
 
@@ -43,7 +43,15 @@ private:
     size_t bytes_ = 0;
 };
 
-inline std::optional<MemoryUnit> ParseMemoryUnit(std::string_view text) {
+namespace detail {
+
+inline constexpr size_t kBytesPerKilobyte = 1024;
+inline constexpr size_t kBytesPerMegabyte = kBytesPerKilobyte * kBytesPerKilobyte;
+inline constexpr size_t kBytesPerGigabyte = kBytesPerMegabyte * kBytesPerKilobyte;
+
+} // namespace detail
+
+inline std::optional<MemoryUnit> ParseMemoryUnit(std::string_view text, std::optional<std::string_view> unit) {
     size_t amount = 0;
     auto [position, error] = std::from_chars(text.data(), text.data() + text.size(), amount);
     if (error != std::errc{}) {
@@ -51,12 +59,17 @@ inline std::optional<MemoryUnit> ParseMemoryUnit(std::string_view text) {
     }
 
     std::string_view suffix{position, text.data() + text.size()};
+    if (unit) {
+        if (!suffix.empty() || unit->empty()) return std::nullopt;
+        suffix = *unit;
+    }
+
     size_t factor = 1;
     if (suffix.size() == 2) {
         switch (suffix.front()) {
-            case 'k': case 'K': factor = 1024; break;
-            case 'm': case 'M': factor = 1024 * 1024; break;
-            case 'g': case 'G': factor = 1024 * 1024 * 1024; break;
+            case 'k': case 'K': factor = detail::kBytesPerKilobyte; break;
+            case 'm': case 'M': factor = detail::kBytesPerMegabyte; break;
+            case 'g': case 'G': factor = detail::kBytesPerGigabyte; break;
             default: return std::nullopt;
         }
         suffix.remove_prefix(1);
@@ -73,20 +86,24 @@ inline std::optional<MemoryUnit> ParseMemoryUnit(std::string_view text) {
     return MemoryUnit{amount * factor};
 }
 
+inline std::optional<MemoryUnit> ParseMemoryUnit(std::string_view text) {
+    return ParseMemoryUnit(text, std::nullopt);
+}
+
 constexpr MemoryUnit operator""_b(unsigned long long amount) noexcept {
     return MemoryUnit{static_cast<size_t>(amount)};
 }
 
 constexpr MemoryUnit operator""_kb(unsigned long long amount) noexcept {
-    return MemoryUnit{static_cast<size_t>(amount * 1024ULL)};
+    return MemoryUnit{static_cast<size_t>(amount * detail::kBytesPerKilobyte)};
 }
 
 constexpr MemoryUnit operator""_mb(unsigned long long amount) noexcept {
-    return MemoryUnit{static_cast<size_t>(amount * 1024ULL * 1024ULL)};
+    return MemoryUnit{static_cast<size_t>(amount * detail::kBytesPerMegabyte)};
 }
 
 constexpr MemoryUnit operator""_gb(unsigned long long amount) noexcept {
-    return MemoryUnit{static_cast<size_t>(amount * 1024ULL * 1024ULL * 1024ULL)};
+    return MemoryUnit{static_cast<size_t>(amount * detail::kBytesPerGigabyte)};
 }
 
 } // namespace valstore::storage
