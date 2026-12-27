@@ -6,7 +6,7 @@
 
 </div>
 
-Enter one command per line. Wrap values that contain spaces in double quotes.
+The [console and TCP server](testing.md#console-and-tcp-server) accept one command per line. Enclose arguments that contain spaces in double quotes.
 
 ```text
 SET cart:42 "ready for checkout"
@@ -14,7 +14,7 @@ EXPIRE cart:42 60
 GET cart:42
 ```
 
-Use `CLEAR` to clear the console and `QUIT` or `EXIT` to end the session.
+`CLEAR` clears the console. `QUIT` and `EXIT` end the current console or TCP session.
 
 In the tables, square brackets indicate optional arguments. An ellipsis (`...`) means the preceding argument or group can repeat.
 
@@ -26,10 +26,10 @@ These commands work with every value type.
 |---|---|
 | `TYPE key` | Return `string`, `list`, `set`, `geo`, or `none`. |
 | `EXISTS key [key ...]` | Count the supplied keys that exist. |
-| `KEYS [pattern]` | List matching keys. Omit the pattern to list all keys. |
+| `KEYS [pattern]` | List matching keys. `*` matches any sequence and `?` matches one byte. Omit the pattern to list all keys. |
 | `DEL key [key ...]` | Delete keys and return the number removed. |
 | `EXPIRE key seconds` | Set the key's lifetime in seconds. |
-| `TTL key` | Return the remaining whole seconds or indicate a missing or persistent key. |
+| `TTL key` | Return whole seconds remaining, `(no key)` for a missing key, or `(no expiry)` for a persistent key. |
 | `MEMORY USAGE key` | Estimate the key's memory usage in bytes. |
 
 ## Strings
@@ -42,7 +42,7 @@ These commands work with every value type.
 | `STRLEN key` | Return the length in bytes. |
 | `APPEND key value` | Append text to a string. |
 | `MSET key value [key value ...]` | Store multiple key-value pairs. |
-| `MGET key [key ...]` | Read values in the requested order. |
+| `MGET key [key ...]` | Read values in the requested order. Missing keys and non-string values return `(nil)`. |
 
 ## Lists
 
@@ -78,7 +78,7 @@ A set stores unique strings. For example, `SDIFF active blocked` returns the act
 
 ## Geospatial indexes
 
-Supply longitude first, then latitude. Distances support `m`, `km`, `mi`, and `ft`.
+Coordinates are in degrees, longitude first (−180 to 180), then latitude (−85.05112878 to 85.05112878). Distance units are `m`, `km`, `mi`, and `ft`.
 
 | Syntax | Effect |
 |---|---|
@@ -86,7 +86,7 @@ Supply longitude first, then latitude. Distances support `m`, `km`, `mi`, and `f
 | `GEOPOS key member [member ...]` | Read coordinates for several points. |
 | `GEOCOORDS key member` | Read coordinates for one point. |
 | `GEOKEYS key` | List point names. |
-| `GEODIST key member1 member2 [unit]` | Measure the distance between two points. |
+| `GEODIST key member1 member2 [unit]` | Measure the distance between two points. The default unit is metres. |
 
 ### Radius search
 
@@ -95,7 +95,7 @@ GEOSEARCH key FROMLONLAT lon lat BYRADIUS radius unit [ASC|DESC] [COUNT n]
 GEOSEARCHSTORE destination source FROMLONLAT lon lat BYRADIUS radius unit [ASC|DESC] [COUNT n]
 ```
 
-`GEOSEARCH` returns matching names. `GEOSEARCHSTORE` saves the matches under the destination key. Use `ASC` for nearest first or `DESC` for farthest first.
+`GEOSEARCH` returns matching names. `GEOSEARCHSTORE` saves the matches under the destination key. The default order is nearest first (`ASC`). Use `DESC` for farthest first. An empty result removes the destination key.
 
 The following query finds up to five cafés within one kilometre of the search point.
 
@@ -113,5 +113,5 @@ GEOSEARCH cafes FROMLONLAT 2.35 48.86 BYRADIUS 1 km ASC COUNT 5
 |---|---|
 | `DBSIZE` | Count the keys in the database. |
 | `CONFIG GET maxmemory` | Read the memory limit in bytes. |
-| `CONFIG SET maxmemory size` | Set the memory limit. Use `0` for unlimited storage. |
+| `CONFIG SET maxmemory size` | Set the memory limit in bytes or with a binary unit, such as `512kb` or `1 MB`. Use `0` for unlimited storage. |
 | `FLUSHDB` | Delete all keys. |
