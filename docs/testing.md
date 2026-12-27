@@ -111,14 +111,24 @@ Release consumer builds use the checked-out source tree. Results stay available 
 
 ### Regression warnings
 
-Each job builds the first parent on the same runner as the revision under test. For a pull request, the first parent is the target branch at merge time. When the parent is missing or predates the report format, the summary shows current measurements only.
+The run summary shows the tip of the push. CI still checks every commit and retains its artifacts. Both revisions run on the same machine.
+
+| Event | Baseline |
+|---|---|
+| Push to `main` | Tip of `main` immediately before the push |
+| Pull request targeting `main` | Base commit of the proposed merge |
+| Other branches and manual runs | Tip of `main` when CI selects revisions |
+
+If the baseline is missing, incompatible, or identical to the tested revision, CI skips the comparison.
+
+**Speed vs. main** is the geometric mean of the ratios of baseline to current median times, expressed as a percentage change. Positive values mean faster execution. Each matching case has equal weight within its suite. CLI measures elapsed time and Google Benchmark measures CPU time.
 
 | Metric | Warning threshold |
 |---|---|
 | Lines, branches, functions, or regions | Coverage drops by at least 0.5 percentage points |
 | CPU time or CLI elapsed time | Median time rises by at least 15% and the current lower quartile exceeds the previous upper quartile in both passes |
 
-Each pass uses five samples per workload. CI repeats affected Google Benchmark groups and the CLI suite if flagged, reversing the revision order. The table shows the latest measurement for each case. Only slowdowns observed in both passes receive a warning.
+Each pass uses five samples per workload. CI repeats affected Google Benchmark groups and the CLI suite if flagged, reversing the revision order. The summary uses the latest measurements and lists only regressions observed in both passes. Expand the list to see more than five. Raw measurements are available in the artifacts.
 
 Warnings leave the job green. Invalid samples, a mismatch with the expected microbenchmark list, or different CLI replies fail the check.
 

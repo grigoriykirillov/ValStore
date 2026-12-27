@@ -6,6 +6,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from statistics import geometric_mean
 
 from micro.reports import SERIES, read_samples, summarize
 
@@ -13,6 +14,7 @@ from micro.reports import SERIES, read_samples, summarize
 COVERAGE_DROP_POINTS = 0.5
 SLOWDOWN_PERCENT = 15
 REPETITIONS = 5
+VISIBLE_REGRESSIONS = 5
 
 
 def read_json(path):
@@ -25,22 +27,19 @@ def coverage(directory, baseline, output):
 
     current = totals(directory)
     previous = totals(baseline) if baseline else {}
-    print("| Metric | Covered | Total | Base | Current | Change (pp) |", file=output)
-    print("|---|---:|---:|---:|---:|---:|", file=output)
+    print("| Metric | Coverage | Δ vs. main |", file=output)
+    print("|---|---:|---:|", file=output)
     for name in ("lines", "branches", "functions", "regions"):
-        metric = current[name]
-        percent = metric["percent"]
-        before = delta = "—"
+        percent = current[name]["percent"]
+        delta = "—"
         if baseline:
-            original = previous[name]["percent"]
-            change = percent - original
-            before, delta = f"{original:.2f}%", f"{change:+.2f}"
+            change = percent - previous[name]["percent"]
+            delta = f"{change:+.2f} pp" if round(change, 2) else "0.00 pp"
             if change <= -COVERAGE_DROP_POINTS:
                 delta += " ⚠️"
                 print(f"::warning title=Coverage drop::{name.capitalize()} fell by {-change:.2f} pp")
 
-        print(f"| {name.capitalize()} | {metric['covered']} | {metric['count']} | "
-              f"{before} | {percent:.2f}% | {delta} |", file=output)
+        print(f"| {name.capitalize()} | **{percent:.2f}%** | {delta} |", file=output)
 
 
 def summarize_timings(samples):
@@ -88,44 +87,9 @@ def plan_rechecks(directory, baseline):
             print("cli=true", file=output)
 
 
-def timings(title, unit, current, previous, confirmed, output, *, limit=None, commands=None):
-    rows = []
-    regressions = slowdowns(current, previous) & confirmed
-
-    for name, sample in current.items():
-        before = delta = "—"
-        change = 0
-        if name in previous:
-            base = previous[name]
-            change = change_percent(sample, base)
-            before, delta = f"{base['median']:.2f}", f"{change:+.1f}%"
-            if name in regressions:
-                delta += " ⚠️"
-
-        count = f" {commands[name]} |" if commands else ""
-        rows.append((name in regressions, change, f"| `{name}` |{count} {before} | {sample['median']:.2f} | {delta} |"))
-
-    print(f"\n#### {title} · {len(rows)} cases", file=output)
-    if previous:
-        matched = len(current.keys() & previous.keys())
-        print(f"Compared cases: {matched} · Possible regressions: {len(regressions)}", file=output)
-        if regressions:
-            print(f"::warning title={title}::Possible regressions: {len(regressions)}. See the job summary.")
-
-    def table(entries):
-        count = " Commands |" if commands else ""
-        print(f"\n| Workload |{count} Base ({unit}) | Current ({unit}) | Change |", file=output)
-        print("|---|" + "---:|" * (4 if commands else 3), file=output)
-        for _, _, row in entries:
-            print(row, file=output)
-
-    if limit and previous:
-        rows.sort(reverse=True)
-    table(rows[:limit])
-    if limit and len(rows) > limit:
-        print("\n<details><summary>Remaining cases</summary>", file=output)
-        table(rows[limit:])
-        print("\n</details>", file=output)
+def speed_change(ratio):
+    change = round((ratio - 1) * 100, 1)
+    return f"{change:+.1f}%" if change else "0.0%"
 
 
 def benchmarks(directory, baseline, output):
@@ -135,19 +99,47 @@ def benchmarks(directory, baseline, output):
     if difference:
         raise ValueError(f"Unexpected benchmark set: {sorted(difference)}")
 
-    def first_pass(reader, filename):
-        if not baseline or not (directory / "first" / filename).exists():
-            return set()
-        return slowdowns(reader(directory / "first"), reader(baseline / "first"))
+    suites = [
+        ("CLI", cli_timings, "cli.json", cli_timings(directory)),
+        ("Google Benchmark", microbenchmarks, "micro", current),
+    ]
+    if not baseline:
+        print("No comparable main revision. Raw timings are available in the artifacts.", file=output)
+        return
 
-    print(f"Median of {REPETITIONS} runs. Lower is faster. ⚠️ Slowdown ≥ {SLOWDOWN_PERCENT}% "
-          "with non-overlapping interquartile ranges in both passes.", file=output)
-    workloads = read_json(directory / "cli.json")["cases"]
-    timings("CLI", "ms", cli_timings(directory), cli_timings(baseline) if baseline else {},
-            first_pass(cli_timings, "cli.json"), output,
-            commands={name: case["commands"] for name, case in workloads.items()})
-    timings("Google Benchmark", "CPU ns", current, microbenchmarks(baseline) if baseline else {},
-            first_pass(microbenchmarks, "micro"), output, limit=10)
+    rows = []
+    regressions = []
+    for title, reader, filename, samples in suites:
+        previous = reader(baseline)
+        ratios = {name: previous[name]["median"] / samples[name]["median"]
+                  for name in samples.keys() & previous.keys()}
+        if not ratios:
+            rows.append(f"| {title} | — | No matching cases |")
+            continue
+
+        confirmed = set()
+        if (directory / "first" / filename).exists():
+            candidates = slowdowns(reader(directory / "first"), reader(baseline / "first"))
+            confirmed = candidates & slowdowns(samples, previous)
+
+        if confirmed:
+            print(f"::warning title={title}::Possible regressions: {len(confirmed)}. See the job summary.")
+            regressions.extend((ratios[name], name) for name in confirmed)
+
+        speed = speed_change(geometric_mean(ratios.values()))
+        status = f"⚠️ {len(confirmed)}" if confirmed else "✅ None"
+        rows.append(f"| {title} | **{speed}** | {status} |")
+
+    print("| Suite | Speed vs. main | Regressions |", file=output)
+    print("|---|---:|:---:|", *rows, sep="\n", file=output)
+    if regressions:
+        print("\n**Slower in both passes**\n", file=output)
+        for index, (ratio, name) in enumerate(sorted(regressions)):
+            if index == VISIBLE_REGRESSIONS:
+                print(f"\n<details><summary>{len(regressions) - index} more</summary>\n", file=output)
+            print(f"- `{name}` **{speed_change(ratio)}**", file=output)
+        if len(regressions) > VISIBLE_REGRESSIONS:
+            print("\n</details>", file=output)
 
 
 if __name__ == "__main__":
@@ -158,11 +150,14 @@ if __name__ == "__main__":
         plan_rechecks(directory, reference)
         sys.exit(0)
 
-    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
-        print(f"### {mode.capitalize()} · `{os.environ['REVISION'][:7]}`\n", file=output)
-        if reference.exists():
-            print(f"Base commit `{(reference / 'revision').read_text().strip()[:7]}`\n", file=output)
-        else:
-            print("No compatible parent report. Showing current results only.\n", file=output)
+    revision = os.environ["REVISION"]
+    heading = "Performance" if mode == "benchmarks" else "Coverage"
+    heading += f" · `{revision[:7]}`"
+    if reference.exists():
+        heading += f" vs. `main@{(reference / 'revision').read_text().strip()[:7]}`"
+
+    summary = os.environ["GITHUB_STEP_SUMMARY"] if revision == os.getenv("GITHUB_SHA", revision) else os.devnull
+    with open(summary, "a", encoding="utf-8") as output:
+        print(f"### {heading}\n", file=output)
         report = {"coverage": coverage, "benchmarks": benchmarks}[mode]
         report(directory, reference if reference.exists() else None, output)

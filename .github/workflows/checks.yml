@@ -3,6 +3,9 @@ name: ValStore checks
 on:
   workflow_call:
     inputs:
+      baseline:
+        required: false
+        type: string
       revision:
         required: true
         type: string
@@ -11,6 +14,7 @@ permissions:
   contents: read
 
 env:
+  BASELINE: ${{ inputs.baseline }}
   REVISION: ${{ inputs.revision }}
 
 jobs:
@@ -126,7 +130,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision }}
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up LLVM
@@ -140,15 +144,15 @@ jobs:
           cmake --preset coverage
           cmake --build --preset coverage --parallel 2
 
-      - name: Measure parent coverage when supported
+      - name: Measure main coverage when supported
         run: |
-          if git cat-file -e HEAD^1:cmake/ReportCoverage.cmake 2>/dev/null; then
-            git worktree add --detach build/parent HEAD^1
-            (cd build/parent && cmake --preset coverage && cmake --build --preset coverage --parallel 2)
+          if [[ -n "$BASELINE" && "$BASELINE" != "$REVISION" ]] && git cat-file -e "${BASELINE}:cmake/ReportCoverage.cmake" 2>/dev/null; then
+            git worktree add --detach build/reference "$BASELINE"
+            (cd build/reference && cmake --preset coverage && cmake --build --preset coverage --parallel 2)
             baseline=build/coverage/reports/baseline
             mkdir -p "$baseline/combined"
-            cp build/parent/build/coverage/reports/combined/coverage.json "$baseline/combined/"
-            git rev-parse HEAD^1 > "$baseline/revision"
+            cp build/reference/build/coverage/reports/combined/coverage.json "$baseline/combined/"
+            git rev-parse "$BASELINE" > "$baseline/revision"
           fi
 
       - name: Summarize combined coverage
@@ -180,7 +184,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision }}
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Build Release benchmarks
@@ -188,11 +192,11 @@ jobs:
           cmake --preset benchmarks
           cmake --build --preset benchmarks --parallel 2
 
-      - name: Build parent benchmarks when supported
+      - name: Build main benchmarks when supported
         run: |
-          if git cat-file -e HEAD^1:benchmarks/results/history/micro-v2.json 2>/dev/null; then
-            git worktree add --detach build/parent HEAD^1
-            cd build/parent
+          if [[ -n "$BASELINE" && "$BASELINE" != "$REVISION" ]] && git cat-file -e "${BASELINE}:benchmarks/results/history/micro-v2.json" 2>/dev/null; then
+            git worktree add --detach build/reference "$BASELINE"
+            cd build/reference
             cmake --preset benchmarks -DVALSTORE_BUILD_CLI=ON
             cmake --build --preset benchmarks --parallel 2
           fi
@@ -201,11 +205,11 @@ jobs:
         run: |
           reports=build/benchmarks/reports
           cli=(python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5)
-          if [[ -d build/parent ]]; then
-            (cd build/parent && ctest --preset benchmarks)
-            cp -R "build/parent/$reports" "$reports/baseline"
-            git rev-parse HEAD^1 > "$reports/baseline/revision"
-            "${cli[@]}" --binary build/parent/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json"
+          if [[ -d build/reference ]]; then
+            (cd build/reference && ctest --preset benchmarks)
+            cp -R "build/reference/$reports" "$reports/baseline"
+            git rev-parse "$BASELINE" > "$reports/baseline/revision"
+            "${cli[@]}" --binary build/reference/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json"
             cli+=(--baseline "$reports/baseline/cli.json")
           fi
 
@@ -233,13 +237,13 @@ jobs:
           if [[ -n "$GROUP_PATTERN" ]]; then
             pattern="^benchmark[.]($GROUP_PATTERN)$"
             ctest --preset benchmarks -R "$pattern"
-            (cd build/parent && ctest --preset benchmarks -R "$pattern")
-            cp -R "build/parent/$reports/micro" "$reports/baseline/"
+            (cd build/reference && ctest --preset benchmarks -R "$pattern")
+            cp -R "build/reference/$reports/micro" "$reports/baseline/"
           fi
           if [[ "$RECHECK_CLI" == true ]]; then
             cli=(python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5)
             "${cli[@]}" --binary build/benchmarks/bin/valstore --save "$reports/cli.json" --baseline "$reports/first/cli.json"
-            "${cli[@]}" --binary build/parent/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json" --baseline "$reports/cli.json"
+            "${cli[@]}" --binary build/reference/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json" --baseline "$reports/cli.json"
           fi
 
       - name: Compare timings and validate samples
