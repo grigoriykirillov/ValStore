@@ -102,14 +102,14 @@ GitHub Actions checks every commit in a push range. For a new branch it checks t
 
 | Runner | Compiler | Checks |
 |---|---|---|
-| Ubuntu | GCC | Release, consumer build, CLI, benchmarks |
+| Ubuntu | GCC | Release, consumer build, CLI, benchmark compilation |
 | Ubuntu | Clang | Scalar Debug, CLI, ASan and UBSan, coverage, lint |
 | macOS | Clang | Release, consumer build, CLI, TSan |
 | Windows | MSVC | Release, consumer build, CLI |
 
-Release consumer builds use the checked-out source tree. Results stay available for 14 days, including test XML, coverage reports, and raw benchmark samples.
+Release consumer builds use the checked-out source tree. Test XML and coverage reports stay available for 14 days. Pushes and pull requests compile the benchmark executables and check CLI output without timing either suite.
 
-### Regression warnings
+### Coverage comparisons
 
 The run summary shows the tip of the push. CI still checks every commit and retains its artifacts. Both revisions run on the same machine.
 
@@ -121,12 +121,15 @@ The run summary shows the tip of the push. CI still checks every commit and reta
 
 If the baseline is missing, incompatible, or identical to the tested revision, CI skips the comparison.
 
-**Speed vs. main** is the geometric mean of the ratios of baseline to current median times, expressed as a percentage change. Positive values mean faster execution. Each matching case has equal weight within its suite. CLI measures elapsed time and Google Benchmark measures CPU time.
+A drop of at least 0.5 percentage points in line, branch, function, or region coverage produces a warning.
 
-| Metric | Warning threshold |
-|---|---|
-| Lines, branches, functions, or regions | Coverage drops by at least 0.5 percentage points |
-| CPU time or CLI elapsed time | Median time rises by at least 15% and the current lower quartile exceeds the previous upper quartile in both passes |
+### Performance comparisons
+
+The separate [Benchmarks workflow](../.github/workflows/benchmarks.yml) runs manually or when a release is published. See [running benchmarks on GitHub](../benchmarks/README.md#github-actions) for baseline selection.
+
+**Speed vs. baseline** is the geometric mean of the ratios of baseline to current median times, expressed as a percentage change. Positive values mean faster execution. Each matching case has equal weight within its suite. CLI measures elapsed time and Google Benchmark measures CPU time.
+
+A workload is flagged when median time rises by at least 15% and the current lower quartile exceeds the previous upper quartile in both passes.
 
 Each pass uses five samples per workload. CI repeats affected Google Benchmark groups and the CLI suite if flagged, reversing the revision order. The summary uses the latest measurements and lists only regressions observed in both passes. Expand the list to see more than five. Raw measurements are available in the artifacts.
 

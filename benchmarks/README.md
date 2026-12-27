@@ -1,6 +1,6 @@
 # ValStore benchmarks
 
-[Microbenchmarks](#microbenchmarks) · [Compare revisions](#compare-revisions) · [CLI workloads](#cli-workloads) · [Server sessions](#server-sessions)
+[GitHub Actions](#github-actions) · [Microbenchmarks](#microbenchmarks) · [Compare revisions](#compare-revisions) · [CLI workloads](#cli-workloads) · [Server sessions](#server-sessions)
 
 Choose the measurement that matches your question. Run the examples from the repository root with CMake 3.24+ and a C++23 compiler. The optional Python tools use only the standard library.
 
@@ -9,6 +9,18 @@ Choose the measurement that matches your question. Run the examples from the rep
 | Which operation changed? | Google Benchmark via CTest | CPU time per iteration |
 | How long does a command stream take? | CLI workload driver | Elapsed time per process |
 | How does concurrency affect clients? | Session driver | Requests per second and latency percentiles |
+
+## GitHub Actions
+
+Open **Actions → Benchmarks → Run workflow** and select the branch to measure. Optionally enter a baseline branch, tag, or commit SHA. Leave the field empty for automatic selection.
+
+| Run | Automatic baseline |
+|---|---|
+| Manual run on `main` | Previous commit |
+| Manual run on another branch | Current tip of `main` |
+| Published release | Nearest earlier reachable version tag matching `v[0-9]*` |
+
+Both builds run on the same Ubuntu runner. The summary links to the commits and highlights repeatable slowdowns. Without a compatible automatic baseline, the workflow measures the selected revision alone. Download the raw reports from **Artifacts** within 14 days.
 
 ## Microbenchmarks
 
@@ -153,7 +165,7 @@ Workload 12 is synthetic. It operates on 4,096 distinct keys per scale unit with
 | `Norm` | Faster mean divided by the evaluated mean for one workload |
 | `Best`, `Harmean` | Equally weighted arithmetic and harmonic means of the normalized scores |
 
-These scores compare two local builds. For a series of changes, keep the same baseline and track `speedup`. GitHub Actions uses medians and a [second pass for potential regressions](../docs/testing.md#regression-warnings).
+These scores compare two local builds. For a series of changes, keep the same baseline and track `speedup`. GitHub Actions uses medians and a [second pass for potential regressions](../docs/testing.md#performance-comparisons).
 
 ## Server sessions
 

@@ -21,14 +21,29 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def heading(title, baseline, warnings, output):
+    revision = os.environ["REVISION"]
+    repository = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+    links = f"[`{revision[:7]}`]({repository}/commit/{revision})"
+    status = "📊 Current results"
+
+    if baseline:
+        base = (baseline / "revision").read_text().strip()
+        links += f" vs. [`{base[:7]}`]({repository}/commit/{base})"
+        links += f" · [View changes]({repository}/compare/{base}...{revision})"
+        status = "⚠️ Review changes" if warnings else "✅ No regressions"
+
+    print(f"### {title} · {status}\n\n{links}\n", file=output)
+
+
 def coverage(directory, baseline, output):
     def totals(path):
         return read_json(path / "combined/coverage.json")["data"][0]["totals"]
 
     current = totals(directory)
     previous = totals(baseline) if baseline else {}
-    print("| Metric | Coverage | Δ vs. main |", file=output)
-    print("|---|---:|---:|", file=output)
+    rows = []
+    warnings = False
     for name in ("lines", "branches", "functions", "regions"):
         percent = current[name]["percent"]
         delta = "—"
@@ -36,10 +51,15 @@ def coverage(directory, baseline, output):
             change = percent - previous[name]["percent"]
             delta = f"{change:+.2f} pp" if round(change, 2) else "0.00 pp"
             if change <= -COVERAGE_DROP_POINTS:
-                delta += " ⚠️"
+                warnings = True
+                delta = f"⚠️ **{delta}**"
                 print(f"::warning title=Coverage drop::{name.capitalize()} fell by {-change:.2f} pp")
 
-        print(f"| {name.capitalize()} | **{percent:.2f}%** | {delta} |", file=output)
+        rows.append(f"| {name.capitalize()} | **{percent:.2f}%** | {delta} |")
+
+    heading("Coverage", baseline, warnings, output)
+    print("| Metric | Coverage | Change |", file=output)
+    print("|---|---:|---:|", *rows, sep="\n", file=output)
 
 
 def summarize_timings(samples):
@@ -104,16 +124,23 @@ def benchmarks(directory, baseline, output):
         ("Google Benchmark", microbenchmarks, "micro", current),
     ]
     if not baseline:
-        print("No comparable main revision. Raw timings are available in the artifacts.", file=output)
+        heading("Performance", baseline, False, output)
+        print("| Suite | Cases measured |", file=output)
+        print("|---|---:|", file=output)
+        for title, _, _, samples in suites:
+            print(f"| {title} | **{len(samples)}** |", file=output)
+        print("\n_No compatible baseline. See the artifacts for timings._", file=output)
         return
 
     rows = []
     regressions = []
+    missing = False
     for title, reader, filename, samples in suites:
         previous = reader(baseline)
         ratios = {name: previous[name]["median"] / samples[name]["median"]
                   for name in samples.keys() & previous.keys()}
         if not ratios:
+            missing = True
             rows.append(f"| {title} | — | No matching cases |")
             continue
 
@@ -127,10 +154,11 @@ def benchmarks(directory, baseline, output):
             regressions.extend((ratios[name], name) for name in confirmed)
 
         speed = speed_change(geometric_mean(ratios.values()))
-        status = f"⚠️ {len(confirmed)}" if confirmed else "✅ None"
+        status = f"⚠️ **{len(confirmed)}**" if confirmed else "None"
         rows.append(f"| {title} | **{speed}** | {status} |")
 
-    print("| Suite | Speed vs. main | Regressions |", file=output)
+    heading("Performance", baseline, bool(regressions) or missing, output)
+    print("| Suite | Speed vs. baseline | Regressions |", file=output)
     print("|---|---:|:---:|", *rows, sep="\n", file=output)
     if regressions:
         print("\n**Slower in both passes**\n", file=output)
@@ -151,13 +179,7 @@ if __name__ == "__main__":
         sys.exit(0)
 
     revision = os.environ["REVISION"]
-    heading = "Performance" if mode == "benchmarks" else "Coverage"
-    heading += f" · `{revision[:7]}`"
-    if reference.exists():
-        heading += f" vs. `main@{(reference / 'revision').read_text().strip()[:7]}`"
-
     summary = os.environ["GITHUB_STEP_SUMMARY"] if revision == os.getenv("GITHUB_SHA", revision) else os.devnull
     with open(summary, "a", encoding="utf-8") as output:
-        print(f"### {heading}\n", file=output)
         report = {"coverage": coverage, "benchmarks": benchmarks}[mode]
         report(directory, reference if reference.exists() else None, output)

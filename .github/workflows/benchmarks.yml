@@ -1,0 +1,131 @@
+name: Benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "Compare against a branch, tag or commit SHA (empty for automatic selection)"
+        required: false
+        type: string
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  benchmarks:
+    name: Ubuntu 26.04 · GCC 15 · Benchmarks
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      CXX: g++-15
+      REVISION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select baseline
+        env:
+          REQUESTED: ${{ inputs.baseline }}
+        run: |
+          baseline=""
+          if [[ -n "$REQUESTED" ]]; then
+            if git show-ref --verify --quiet "refs/remotes/origin/$REQUESTED"; then
+              baseline=$(git rev-parse --verify "refs/remotes/origin/$REQUESTED^{commit}")
+            elif git show-ref --verify --quiet "refs/tags/$REQUESTED"; then
+              baseline=$(git rev-parse --verify "refs/tags/$REQUESTED^{commit}")
+            elif [[ "$REQUESTED" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
+              baseline=$(git rev-parse --verify "$REQUESTED^{commit}")
+            else
+              echo "::error::Unknown baseline. Choose a branch, tag or commit SHA."
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            tag=$(git describe --tags --match 'v[0-9]*' --abbrev=0 HEAD^ 2>/dev/null || true)
+            if [[ -n "$tag" ]]; then baseline=$(git rev-parse --verify "refs/tags/$tag^{commit}"); fi
+          elif [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            baseline=$(git rev-parse --verify HEAD^ 2>/dev/null || true)
+          else
+            baseline=$(git rev-parse --verify refs/remotes/origin/main)
+          fi
+
+          if [[ -n "$baseline" ]] && { [[ "$baseline" == "$REVISION" ]] || ! git cat-file -e "${baseline}:benchmarks/results/history/micro-v2.json" 2>/dev/null; }; then
+            if [[ -n "$REQUESTED" ]]; then
+              echo "::error::Choose a different revision that supports micro-v2."
+              exit 1
+            fi
+            baseline=""
+          fi
+          echo "BASELINE=$baseline" >> "$GITHUB_ENV"
+
+      - name: Build Release benchmarks
+        run: |
+          cmake --preset benchmarks
+          cmake --build --preset benchmarks --parallel 2
+
+      - name: Build baseline benchmarks
+        if: env.BASELINE != ''
+        run: |
+          git worktree add --detach build/reference "$BASELINE"
+          cd build/reference
+          cmake --preset benchmarks -DVALSTORE_BUILD_CLI=ON
+          cmake --build --preset benchmarks --parallel 2
+
+      - name: Run Google Benchmark and CLI workloads
+        run: |
+          reports=build/benchmarks/reports
+          cli=(python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5)
+          if [[ -d build/reference ]]; then
+            (cd build/reference && ctest --preset benchmarks)
+            cp -R "build/reference/$reports" "$reports/baseline"
+            git rev-parse "$BASELINE" > "$reports/baseline/revision"
+            "${cli[@]}" --binary build/reference/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json"
+            cli+=(--baseline "$reports/baseline/cli.json")
+          fi
+
+          ctest --preset benchmarks
+          "${cli[@]}" --binary build/benchmarks/bin/valstore --save "$reports/cli.json"
+
+      - name: Select workloads to recheck
+        id: recheck
+        if: hashFiles('build/benchmarks/reports/baseline/revision') != ''
+        run: PYTHONPATH=benchmarks python3 .github/scripts/report.py benchmarks --plan
+
+      - name: Repeat potential slowdowns in reverse order
+        if: steps.recheck.outputs.groups != '' || steps.recheck.outputs.cli == 'true'
+        env:
+          GROUP_PATTERN: ${{ steps.recheck.outputs.groups }}
+          RECHECK_CLI: ${{ steps.recheck.outputs.cli }}
+        run: |
+          reports=build/benchmarks/reports
+          for directory in "$reports" "$reports/baseline"; do
+            mkdir "$directory/first"
+            if [[ -n "$GROUP_PATTERN" ]]; then cp -R "$directory/micro" "$directory/first/"; fi
+            if [[ "$RECHECK_CLI" == true ]]; then cp "$directory/cli.json" "$directory/first/"; fi
+          done
+
+          if [[ -n "$GROUP_PATTERN" ]]; then
+            pattern="^benchmark[.]($GROUP_PATTERN)$"
+            ctest --preset benchmarks -R "$pattern"
+            (cd build/reference && ctest --preset benchmarks -R "$pattern")
+            cp -R "build/reference/$reports/micro" "$reports/baseline/"
+          fi
+          if [[ "$RECHECK_CLI" == true ]]; then
+            cli=(python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5)
+            "${cli[@]}" --binary build/benchmarks/bin/valstore --save "$reports/cli.json" --baseline "$reports/first/cli.json"
+            "${cli[@]}" --binary build/reference/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json" --baseline "$reports/cli.json"
+          fi
+
+      - name: Compare timings and validate samples
+        run: PYTHONPATH=benchmarks python3 .github/scripts/report.py benchmarks
+
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('build/benchmarks/reports/**/*.json') != ''
+        with:
+          name: benchmarks-${{ github.sha }}
+          path: build/benchmarks/reports/
+          if-no-files-found: error
+          retention-days: 14
