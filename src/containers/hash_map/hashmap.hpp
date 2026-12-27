@@ -390,13 +390,9 @@ public:
     }
 
     HashMap(const HashMap& other)
-        : hash_(other.hash_)
-        , equal_(other.equal_)
+        : HashMap(other.capacity(), other.hash_, other.equal_)
     {
-        const size_type slot_count = other.capacity();
-        initialize_storage(slot_count);
-
-        for (size_type i = 0; i < slot_count; ++i) {
+        for (size_type i = 0; i < other.capacity(); ++i) {
             if (other.info_[i] == kEmpty) continue;
 
             if constexpr (kIsFlat) {

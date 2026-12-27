@@ -8,6 +8,7 @@
 #include <memory>
 #include <random>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -69,6 +70,42 @@ TEST(HashMap, CopyRemainsIndependentAfterAssignmentAndClear) {
     EXPECT_EQ(original.at(1).front(), 30);
     EXPECT_EQ(original.at(2).front(), 20);
     EXPECT_TRUE(copy.emplace(1, Payload{40}).second);
+}
+
+template <size_t Padding>
+struct ThrowingValue {
+    std::shared_ptr<int> resource;
+    bool fail_on_copy = false;
+    std::array<std::byte, Padding> padding{};
+
+    explicit ThrowingValue(std::shared_ptr<int> value) : resource(std::move(value)) {}
+
+    ThrowingValue(const ThrowingValue& other) : resource(other.resource) {
+        if (other.fail_on_copy) throw std::runtime_error{"Copy failed"};
+    }
+
+    ThrowingValue(ThrowingValue&&) noexcept = default;
+    ThrowingValue& operator=(ThrowingValue&&) noexcept = default;
+};
+
+template <size_t Padding>
+void CheckFailedCopy() {
+    using Map = HashMap<int, ThrowingValue<Padding>>;
+
+    auto resource = std::make_shared<int>(42);
+    Map source;
+    source.emplace(1, resource);
+    source.emplace(2, resource);
+    std::next(source.begin())->second.fail_on_copy = true;
+
+    const auto owners = resource.use_count();
+    EXPECT_THROW(static_cast<void>(Map{source}), std::runtime_error);
+    EXPECT_EQ(resource.use_count(), owners);
+}
+
+TEST(HashMap, FailedCopyReleasesPreviouslyConstructedEntries) {
+    CheckFailedCopy<0>();
+    CheckFailedCopy<64>();
 }
 
 TEST(HashMap, MovingAndGrowingPreservesOwnedValues) {
