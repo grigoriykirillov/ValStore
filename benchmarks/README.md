@@ -16,6 +16,8 @@ Run the examples from the repository root with CMake 3.24 or newer and a C++23 c
 
 ## GitHub Actions
 
+Benchmark runs start manually. To compare against a published release, enter its tag as the baseline.
+
 1. Open [Benchmarks](https://github.com/grigoriykirillov/ValStore/actions/workflows/benchmarks.yml) in GitHub Actions.
 2. Select **Run workflow** and choose the branch to measure.
 3. Enter a baseline branch, tag, or commit SHA, or leave the field empty to use the default.
@@ -25,7 +27,6 @@ Run the examples from the repository root with CMake 3.24 or newer and a C++23 c
 |---|---|
 | Manual run on `main` | Previous commit |
 | Manual run on another branch | Current tip of `main` |
-| Published release | Nearest earlier reachable version tag matching `v[0-9]*` |
 
 Both builds run on the same Ubuntu runner. The summary links to the commits and highlights repeatable slowdowns. Without a compatible automatic baseline, the workflow measures the selected revision alone.
 
