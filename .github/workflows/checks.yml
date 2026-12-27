@@ -67,10 +67,11 @@ jobs:
             GCC) echo "CXX=g++-15" >> "$GITHUB_ENV" ;;
             Clang) echo "CXX=clang++-22" >> "$GITHUB_ENV" ;;
             macOS)
-              if ! brew list --versions llvm >/dev/null; then brew install llvm; fi
-              prefix=$(brew --prefix llvm)
-              echo "CXX=$prefix/bin/clang++" >> "$GITHUB_ENV"
-              echo "LDFLAGS=-L$prefix/lib/c++ -Wl,-rpath,$prefix/lib/c++" >> "$GITHUB_ENV"
+              export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+              xcodebuild -version
+              echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+              echo "CXX=$(xcrun --find clang++)" >> "$GITHUB_ENV"
+              echo "MACOSX_DEPLOYMENT_TARGET=15.0" >> "$GITHUB_ENV"
               ;;
           esac
 
@@ -136,12 +137,9 @@ jobs:
 
       - name: Measure main coverage when supported
         env:
-          BEFORE: ${{ github.event.before }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            BASELINE="$BEFORE"
-          elif [[ "$GITHUB_BASE_REF" == main ]]; then
+          if [[ "$GITHUB_BASE_REF" == main ]]; then
             BASELINE="$PR_BASE"
           else
             BASELINE=$(git rev-parse --verify refs/remotes/origin/main || true)
