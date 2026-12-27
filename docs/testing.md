@@ -1,12 +1,16 @@
+<div align="center">
+
 # Testing ValStore
 
-[Run tests](#run-tests) · [Build presets](#build-presets) · [Coverage](#coverage) · [TCP checks](#tcp-checks) · [Continuous integration](#continuous-integration)
+[Run tests](#run-tests) · [Build presets](#build-presets) · [Coverage](#coverage) · [TCP checks](#tcp-checks) · [CI](#continuous-integration) · [Releases](#release-checks)
+
+</div>
 
 ## Run tests
 
 Start at the repository root with CMake 3.24 or newer, a C++23 compiler, and Python 3.10+. The commands below use a single-configuration generator on Linux or macOS.
 
-```sh
+```bash
 cmake --preset tests
 cmake --build --preset tests --parallel 4
 ctest --preset tests --parallel 4
@@ -27,13 +31,13 @@ CMake looks for GoogleTest with GoogleMock and downloads GoogleTest 1.16.0 throu
 
 Use a regular expression to select individual CTest cases.
 
-```sh
+```bash
 ctest --preset tests -R 'Members4096|DeadlineOverflow|UnknownOrigin' --no-tests=error
 ```
 
 Run each GoogleTest binary directly to shuffle cases within one process. Keep the same seed to reproduce the sequence.
 
-```sh
+```bash
 build/tests/tests/valstore_unit_tests --gtest_shuffle --gtest_repeat=10 --gtest_random_seed=2026
 build/tests/tests/valstore_integration_tests --gtest_shuffle --gtest_repeat=10 --gtest_random_seed=2026
 ```
@@ -56,7 +60,7 @@ Each configure preset uses its own `build/<preset>` directory. Run `cmake --list
 
 For example, to check memory access and undefined behavior, run
 
-```sh
+```bash
 cmake --preset asan-ubsan
 cmake --build --preset asan-ubsan --parallel 4
 ctest --preset asan-ubsan
@@ -66,13 +70,13 @@ ctest --preset asan-ubsan
 
 Use matching versions of Clang, `llvm-profdata`, and `llvm-cov`. The lint target also needs `clang-tidy` and `run-clang-tidy` on your path.
 
-```sh
+```bash
 cmake --preset coverage
 cmake --build --preset coverage --parallel 4
 cmake --build --preset lint
 ```
 
-Open **`build/coverage/reports/combined/html/index.html`** for a line-by-line view. Each report directory also contains `coverage.txt` and `coverage.json`.
+Open `build/coverage/reports/combined/html/index.html` for a line-by-line view. Each report directory also contains `coverage.txt` and `coverage.json`.
 
 | Report | Inputs |
 |---|---|
@@ -88,13 +92,15 @@ Coverage includes `src`, `include`, and `apps`. It excludes dependencies, test c
 
 POSIX session tests use local socket pairs to exercise fragmented input, CRLF, large replies, and idle timeouts. Enable the loopback test to check real connections, reply ordering, and reconnection.
 
-```sh
+```bash
 cmake --preset tests -DVALSTORE_TEST_TCP=ON
 cmake --build --preset tests --parallel 4
 ctest --preset tests -R '^server\.tcp$' --no-tests=error
 ```
 
-The test starts ValStore with `--port 0` and connects to the port printed by the server. The test environment must allow local sockets and port binding. See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput and latency measurements.
+The test starts ValStore with `--port 0` and connects to the port printed by the server. The test environment must allow local sockets and port binding.
+
+See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput and latency measurements.
 
 ## Continuous integration
 
@@ -111,7 +117,7 @@ Release consumer builds use the checked-out source tree. Test XML and coverage r
 
 ### Coverage comparisons
 
-The run summary shows the tip of the push. CI still checks every commit and retains its artifacts. Both revisions run on the same machine.
+The run summary shows the tip of the push. Both revisions run on the same machine. The README badge shows combined line coverage from the latest successful update on `main`.
 
 | Event | Baseline |
 |---|---|
@@ -127,7 +133,12 @@ A drop of at least 0.5 percentage points in line, branch, function, or region co
 
 The separate [Benchmarks workflow](../.github/workflows/benchmarks.yml) runs manually or when a release is published. See [running benchmarks on GitHub](../benchmarks/README.md#github-actions) for baseline selection.
 
-**Speed vs. baseline** is the geometric mean of the ratios of baseline to current median times, expressed as a percentage change. Positive values mean faster execution. Each matching case has equal weight within its suite. CLI measures elapsed time and Google Benchmark measures CPU time.
+The report compares median times for each matching case. CLI measures elapsed time. Google Benchmark measures CPU time.
+
+| Column | How to read it |
+|---|---|
+| Speed vs. baseline | A positive value means faster execution. Each case contributes equally to the geometric mean of baseline time divided by current time. |
+| Regressions | Number of workloads that crossed the slowdown threshold in both passes. |
 
 A workload is flagged when median time rises by at least 15% and the current lower quartile exceeds the previous upper quartile in both passes.
 
@@ -135,6 +146,14 @@ Each pass uses five samples per workload. CI repeats affected Google Benchmark g
 
 Warnings leave the job green. Invalid samples, a mismatch with the expected microbenchmark list, or different CLI replies fail the check.
 
----
+## Release checks
 
-The [smoke inputs](../tests/smoke) come from the original coursework and are published with permission. The project's MIT license excludes these inputs.
+Pushing a version tag such as `v1.0.0` runs CI first. The tag must match the project version in CMake. After the checks pass, the release workflow builds and verifies the CLI on each platform.
+
+| Platform | Architecture | Archive |
+|---|---|---|
+| Linux | x86-64 | `.tar.gz` |
+| macOS | ARM64 | `.tar.gz` |
+| Windows | x86-64 | `.zip` |
+
+The workflow creates a draft with the three archives and `SHA256SUMS`. Publishing the draft starts the benchmark workflow.

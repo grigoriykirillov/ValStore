@@ -1,8 +1,12 @@
-# Command reference
+<div align="center">
+
+# ValStore commands
 
 [Keys](#keys) · [Strings](#strings) · [Lists](#lists) · [Sets](#sets) · [Geospatial indexes](#geospatial-indexes) · [Database](#database)
 
-Enter one command per line. Use double quotes around values containing spaces. In the syntax below, brackets mark optional arguments and `...` means the preceding argument or group can repeat.
+</div>
+
+Enter one command per line. Wrap values that contain spaces in double quotes.
 
 ```text
 SET cart:42 "ready for checkout"
@@ -10,7 +14,9 @@ EXPIRE cart:42 60
 GET cart:42
 ```
 
-In the console, `CLEAR` clears the screen. `QUIT` and `EXIT` end the session.
+Use `CLEAR` to clear the console and `QUIT` or `EXIT` to end the session.
+
+In the tables, square brackets indicate optional arguments. An ellipsis (`...`) means the preceding argument or group can repeat.
 
 ## Keys
 
@@ -100,9 +106,12 @@ GEOSEARCH cafes FROMLONLAT 2.35 48.86 BYRADIUS 1 km ASC COUNT 5
 
 ## Database
 
+> [!WARNING]
+> `FLUSHDB` clears the entire database for every connected client. This action cannot be undone.
+
 | Syntax | Effect |
 |---|---|
 | `DBSIZE` | Count the keys in the database. |
 | `CONFIG GET maxmemory` | Read the memory limit in bytes. |
 | `CONFIG SET maxmemory size` | Set the memory limit. Use `0` for unlimited storage. |
-| `FLUSHDB` | **Delete every key in the database.** |
+| `FLUSHDB` | Delete all keys. |

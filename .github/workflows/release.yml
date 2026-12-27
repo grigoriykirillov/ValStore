@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.label }} · CLI
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Ubuntu 26.04 · GCC 15
+            runner: ubuntu-26.04
+            platform: linux-x86_64
+          - label: macOS 15 · Apple Clang
+            runner: macos-15
+            platform: macos-arm64
+          - label: Windows 2025 · MSVC
+            runner: windows-2025
+            platform: windows-x86_64
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Configure Release
+        run: |
+          case "$RUNNER_OS" in
+            Linux) CXX=g++-15 cmake --preset release ;;
+            macOS)
+              unset LDFLAGS CPPFLAGS CXXFLAGS LIBRARY_PATH CPATH CPLUS_INCLUDE_PATH
+              CXX=/usr/bin/clang++ cmake --preset release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_OSX_ARCHITECTURES=arm64
+              ;;
+            Windows) cmake --preset release -A x64 -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded ;;
+          esac
+          version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/release/CMakeCache.txt | tr -d '\r')
+          if [[ -z "$version" || "v$version" != "$GITHUB_REF_NAME" ]]; then
+            echo "::error::Release tag must match the CMake project version v$version."
+            exit 1
+          fi
+
+      - name: Build and verify the release binary
+        run: |
+          cmake --build --preset release --parallel 2
+          mkdir package
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp build/release/bin/Release/valstore.exe package/
+            python benchmarks/cli/verify.py package/valstore.exe
+          else
+            cp build/release/bin/valstore package/
+            if [[ "$RUNNER_OS" == macOS ]] && otool -L package/valstore | grep -q homebrew; then
+              echo "::error::The release binary depends on Homebrew."
+              exit 1
+            fi
+            python3 benchmarks/cli/verify.py package/valstore
+          fi
+
+      - name: Archive CLI and license
+        run: |
+          cp LICENSE package/
+          mkdir dist
+          cd package
+          archive="../dist/valstore-$GITHUB_REF_NAME-$PLATFORM"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cmake -E tar cf "$archive.zip" --format=zip valstore.exe LICENSE
+          else
+            tar -czf "$archive.tar.gz" valstore LICENSE
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    name: Prepare release draft
+    needs: package
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate checksums and create draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          sha256sum valstore-*.tar.gz valstore-*.zip > SHA256SUMS
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --draft --verify-tag --title "ValStore $GITHUB_REF_NAME" --generate-notes \
+            valstore-*.tar.gz valstore-*.zip SHA256SUMS
