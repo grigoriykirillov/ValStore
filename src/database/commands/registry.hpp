@@ -18,7 +18,7 @@ public:
 
     template <typename CommandType>
     void add(std::string name) {
-        commands_.emplace(std::move(name), Handler{CommandType::read_only, CommandType::Execute});
+        commands_.emplace(std::move(name), Handler{CommandType::kReadOnly, CommandType::Execute});
     }
 
     [[nodiscard]] const Handler* find(std::string_view name) const {

@@ -41,10 +41,10 @@ using StringArguments = std::ranges::transform_view<std::span<const detail::Toke
 namespace detail {
 
 template <typename T>
-inline constexpr bool is_variadic = std::same_as<T, StringArguments>;
+inline constexpr bool kIsVariadic = std::same_as<T, StringArguments>;
 
 template <typename T>
-inline constexpr bool is_variadic<std::vector<T>> = true;
+inline constexpr bool kIsVariadic<std::vector<T>> = true;
 
 template <typename T>
 concept Scalar = std::same_as<T, std::string> || std::same_as<T, std::string_view>
@@ -100,9 +100,9 @@ public:
     std::expected<std::tuple<Args...>, ParseError> parse() {
         using Tuple = std::tuple<Args...>;
         constexpr size_t count = sizeof...(Args);
-        constexpr std::array<bool, count> variadic{detail::is_variadic<Args>...};
+        constexpr std::array<bool, count> variadic{detail::kIsVariadic<Args>...};
         constexpr bool has_variadic_tail = count != 0 && variadic.back();
-        static_assert((size_t{0} + ... + detail::is_variadic<Args>) == size_t{has_variadic_tail},
+        static_assert((size_t{0} + ... + detail::kIsVariadic<Args>) == size_t{has_variadic_tail},
                       "Only the last argument may be variadic");
 
         if (remaining() < count - has_variadic_tail) {

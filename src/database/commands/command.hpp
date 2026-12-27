@@ -36,7 +36,7 @@ constexpr std::string_view ParseErrorMessage(parser::ParseError error) noexcept 
 
 template <typename Derived, typename Store, typename... Args>
 struct TypedCommand {
-    static constexpr bool read_only = std::is_const_v<Store>;
+    static constexpr bool kReadOnly = std::is_const_v<Store>;
 
     static Reply Execute(storage::Storage<>& database, parser::Parser parser) {
         Store& storage = database;
