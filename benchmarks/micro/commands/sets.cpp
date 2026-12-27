@@ -162,7 +162,7 @@ void MoveMember(benchmark::State& state) {
     static_cast<void>(database.execute("SADD left item"));
     if (state.range(1)) database.set_maxmemory(database.memory_usage() + MemoryUnit{4096});
 
-    size_t moved = 0;
+    benchmark::IterationCount moved = 0;
     for (auto _ : state) {
         for (auto command : {"SMOVE left right item", "SMOVE right left item"}) {
             auto reply = database.execute(command);

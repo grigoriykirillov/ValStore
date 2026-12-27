@@ -55,7 +55,6 @@ template <typename T>
 [[nodiscard]] constexpr size_t HashBytes(const void* input, size_t length) noexcept {
     static constexpr uint64_t p0 = 0xa0761d6478bd642fULL;
     static constexpr uint64_t p1 = 0xe7037ed1a0b428dbULL;
-    static constexpr uint64_t p2 = 0x8ebc6af09c88c6e3ULL;
 
     const auto* bytes = static_cast<const uint8_t*>(input);
     uint64_t seed = p0 ^ (static_cast<uint64_t>(length) * p1);

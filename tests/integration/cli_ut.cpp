@@ -16,7 +16,7 @@ struct OptionCase {
     std::optional<uint16_t> port;
     size_t bytes = 0;
     bool help = false;
-    std::string error;
+    std::string error{};
     std::chrono::seconds timeout{300};
 };
 
