@@ -9,7 +9,7 @@ inline constexpr std::string_view kHelp =
     "\n"
     "Options:\n"
     "  --maxmemory <size>  Max memory limit (e.g. 100mb, 1gb, 512kb)\n"
-    "  --port <number>     Listen on TCP port (default: console mode)\n"
+    "  --port <number>     Listen on TCP port (0 selects a free port, default: console mode)\n"
     "  --timeout <seconds> TCP read/write timeout (default: 300, 0 disables)\n"
     "  --help              Show this help\n"
     "\n"

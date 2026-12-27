@@ -14,17 +14,18 @@ def expect(client, request, response):
 
 
 def check(binary):
-    with socket.socket() as reservation:
-        reservation.bind(("127.0.0.1", 0))
-        address = reservation.getsockname()
-
-    command = [binary, "--port", str(address[1]), "--timeout", "1"]
+    command = [binary, "--port", "0", "--timeout", "1"]
     with subprocess.Popen(command, stdout=subprocess.PIPE) as server:
         try:
             banner = server.stdout.readline().strip()
-            if banner != f"Listening on port {address[1]}".encode():
+            if not banner.startswith(b"Listening on port "):
                 raise RuntimeError(f"Unexpected server startup: {banner!r}")
 
+            port = int(banner.removeprefix(b"Listening on port "))
+            if not 0 < port <= 65535:
+                raise RuntimeError(f"Invalid assigned port: {port}")
+
+            address = ("127.0.0.1", port)
             with socket.create_connection(address, timeout=5) as first:
                 expect(first, b"SET item first\r\nGET item\nEXIT\n", b'OK\n"first"\n')
 

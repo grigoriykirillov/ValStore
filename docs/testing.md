@@ -94,7 +94,7 @@ cmake --build --preset tests --parallel 4
 ctest --preset tests -R '^server\.tcp$' --no-tests=error
 ```
 
-The test environment must allow local sockets and port binding. See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput and latency measurements.
+The test starts ValStore with `--port 0` and connects to the port printed by the server. The test environment must allow local sockets and port binding. See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput and latency measurements.
 
 ## Continuous integration
 

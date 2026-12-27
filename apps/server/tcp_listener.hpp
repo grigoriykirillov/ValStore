@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 
 #include "server/connections/connection_pool.hpp"
 #include "server/expiration/ttl_scheduler.hpp"
@@ -52,11 +53,12 @@ public:
         }
 #endif
         detail::Socket listener{socket(AF_INET, SOCK_STREAM, 0)};
-        if (!start_listening(listener.get())) return false;
+        const auto port = start_listening(listener.get());
+        if (!port) return false;
 
         detail::TtlScheduler scheduler{database};
         detail::ConnectionPool pool{database, config_.timeout};
-        std::cout << "Listening on port " << config_.port << std::endl;
+        std::cout << "Listening on port " << *port << std::endl;
 
         while (true) {
             const auto client = accept(listener.get(), nullptr, nullptr);
@@ -77,10 +79,10 @@ private:
 
     ServerConfig config_;
 
-    bool start_listening(detail::SocketHandle listener) const {
+    std::optional<uint16_t> start_listening(detail::SocketHandle listener) const {
         if (listener == detail::kInvalidSocket) {
             std::cerr << "socket() failed\n";
-            return false;
+            return std::nullopt;
         }
 
         int reuse_address = 1;
@@ -94,15 +96,27 @@ private:
 
         if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0) {
             std::cerr << "bind() failed\n";
-            return false;
+            return std::nullopt;
         }
 
         if (listen(listener, kListenBacklog) < 0) {
             std::cerr << "listen() failed\n";
-            return false;
+            return std::nullopt;
         }
 
-        return true;
+        if (config_.port != 0) return config_.port;
+
+#ifdef _WIN32
+        int length = sizeof(address);
+#else
+        socklen_t length = sizeof(address);
+#endif
+        if (getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length) < 0) {
+            std::cerr << "getsockname() failed\n";
+            return std::nullopt;
+        }
+
+        return ntohs(address.sin_port);
     }
 };
 

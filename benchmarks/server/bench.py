@@ -21,10 +21,7 @@ def server(mode, count, options, report):
     with ExitStack() as resources:
         clients = []
         if mode == "tcp":
-            with socket.socket() as reservation:
-                reservation.bind(("127.0.0.1", 0))
-                address = reservation.getsockname()
-            command = [options.binary, "--port", str(address[1])]
+            command = [options.binary, "--port", "0"]
             descriptors = ()
         else:
             peers = []
@@ -48,6 +45,7 @@ def server(mode, count, options, report):
             if mode == "tcp":
                 if not banner.startswith(b"Listening on port "):
                     raise RuntimeError(banner)
+                address = ("127.0.0.1", int(banner.removeprefix(b"Listening on port ")))
                 for _ in range(count):
                     client = resources.enter_context(socket.create_connection(address, timeout=3))
                     client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)

@@ -8,9 +8,9 @@
 #include "valstore/database.hpp"
 
 enum class ExitCode {
-        Success = 0,
-        Failure = 1
-    };
+    Success = 0,
+    Failure = 1
+};
 
 int main(int argc, char** argv) {
     std::ios::sync_with_stdio(false);

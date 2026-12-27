@@ -169,7 +169,7 @@ These scores compare two local builds. For a series of changes, keep the same ba
 
 ## Server sessions
 
-Run on a trusted network. The driver connects over loopback, while the server listens on all IPv4 interfaces. The driver chooses a free port and stops its server after each scenario.
+Run on a trusted network. The driver connects over loopback, while the server listens on all IPv4 interfaces. The OS assigns a free port at startup. The driver stops its server after each scenario.
 
 ```sh
 cmake --preset release
