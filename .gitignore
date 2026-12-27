@@ -1,34 +1,26 @@
+# Build directories
 /build/
 /build-*/
 /build_*/
 /cmake-build-*/
+/out/
+
+# CMake
 /CMakeUserPresets.json
 /compile_commands.json
-.DS_Store
-__pycache__/
-*.profraw
-*.profdata
-*.py[cod]
-/.idea/
-/.vscode/
-/.cache/
-/benchmarks/results/*
-!/benchmarks/results/refactor.json
-!/benchmarks/results/refactor-scale10.json
-!/benchmarks/results/history/
-/benchmarks/results/history/*
-!/benchmarks/results/history/micro-v2.json
-
-/out/
 CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
 CTestTestfile.cmake
 Testing/
 _deps/
+
+# Ninja
 build.ninja
 .ninja_deps
 .ninja_log
+
+# Compiled files
 *.o
 *.obj
 *.a
@@ -37,7 +29,33 @@ build.ninja
 *.dylib
 *.dll
 *.exe
+
+# Debug symbols
 *.dSYM/
 *.pdb
+
+# Coverage
 *.gcda
 *.gcno
+*.profraw
+*.profdata
+
+# Benchmark reports and tracked reference data
+/benchmarks/results/*
+!/benchmarks/results/refactor.json
+!/benchmarks/results/refactor-scale10.json
+!/benchmarks/results/history/
+/benchmarks/results/history/*
+!/benchmarks/results/history/micro-v2.json
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Editors and tools
+/.idea/
+/.vscode/
+/.cache/
+
+# Operating system
+.DS_Store
