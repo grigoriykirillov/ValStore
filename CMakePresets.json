@@ -1,63 +1,110 @@
 {
-    "version": 2,
+    "version": 5,
     "configurePresets": [
         {
-            "name": "release",
-            "generator": "Unix Makefiles",
-            "binaryDir": "${sourceDir}/build/release",
+            "name": "base",
+            "hidden": true,
+            "binaryDir": "${sourceDir}/build/${presetName}",
             "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release",
                 "VALSTORE_BUILD_CLI": "ON",
-                "VALSTORE_BUILD_TESTS": "OFF"
+                "VALSTORE_BUILD_TESTS": "OFF",
+                "VALSTORE_BUILD_BENCHMARKS": "OFF"
             }
         },
         {
+            "name": "release",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "debug",
+            "inherits": "base",
+            "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+        },
+        {
             "name": "tests",
+            "inherits": "debug",
+            "cacheVariables": { "VALSTORE_BUILD_TESTS": "ON" }
+        },
+        {
+            "name": "tests-release",
             "inherits": "release",
-            "binaryDir": "${sourceDir}/build/debug",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug",
-                "VALSTORE_BUILD_TESTS": "ON"
-            }
+            "cacheVariables": { "VALSTORE_BUILD_TESTS": "ON" }
+        },
+        {
+            "name": "tests-scalar",
+            "inherits": "tests",
+            "cacheVariables": { "VALSTORE_ENABLE_SIMD": "OFF" }
         },
         {
             "name": "benchmarks",
             "inherits": "release",
-            "binaryDir": "${sourceDir}/build/benchmarks",
+            "cacheVariables": { "VALSTORE_BUILD_BENCHMARKS": "ON" }
+        },
+        {
+            "name": "coverage",
+            "inherits": "tests",
             "cacheVariables": {
-                "VALSTORE_BUILD_CLI": "OFF",
-                "VALSTORE_BUILD_BENCHMARKS": "ON"
+                "CMAKE_CXX_COMPILER": "clang++",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                "VALSTORE_ENABLE_COVERAGE": "ON"
             }
+        },
+        {
+            "name": "asan-ubsan",
+            "inherits": "tests",
+            "cacheVariables": { "VALSTORE_SANITIZERS": "address,undefined" }
+        },
+        {
+            "name": "tsan",
+            "inherits": "tests",
+            "cacheVariables": { "VALSTORE_SANITIZERS": "thread" }
         }
     ],
     "buildPresets": [
-        {
-            "name": "release",
-            "configurePreset": "release"
-        },
-        {
-            "name": "tests",
-            "configurePreset": "tests"
-        },
-        {
-            "name": "benchmarks",
-            "configurePreset": "benchmarks"
-        }
+        { "name": "release", "configurePreset": "release", "configuration": "Release" },
+        { "name": "debug", "configurePreset": "debug", "configuration": "Debug" },
+        { "name": "tests", "configurePreset": "tests", "configuration": "Debug" },
+        { "name": "tests-release", "configurePreset": "tests-release", "configuration": "Release" },
+        { "name": "tests-scalar", "configurePreset": "tests-scalar", "configuration": "Debug" },
+        { "name": "benchmarks", "configurePreset": "benchmarks", "configuration": "Release" },
+        { "name": "coverage", "configurePreset": "coverage", "configuration": "Debug", "targets": ["coverage"] },
+        { "name": "lint", "configurePreset": "coverage", "targets": ["lint"] },
+        { "name": "asan-ubsan", "configurePreset": "asan-ubsan", "configuration": "Debug" },
+        { "name": "tsan", "configurePreset": "tsan", "configuration": "Debug" }
     ],
     "testPresets": [
         {
-            "name": "benchmarks",
-            "configurePreset": "benchmarks",
-            "filter": { "include": { "label": "benchmark" } },
+            "name": "base",
+            "hidden": true,
+            "configuration": "Debug",
             "output": { "outputOnFailure": true },
-            "execution": { "noTestsAction": "error" }
+            "execution": { "noTestsAction": "error", "timeout": 120 }
+        },
+        { "name": "tests", "inherits": "base", "configurePreset": "tests" },
+        { "name": "tests-release", "inherits": "base", "configurePreset": "tests-release", "configuration": "Release" },
+        { "name": "tests-scalar", "inherits": "base", "configurePreset": "tests-scalar" },
+        {
+            "name": "benchmarks",
+            "inherits": "base",
+            "configurePreset": "benchmarks",
+            "configuration": "Release",
+            "filter": { "include": { "label": "benchmark" } }
         },
         {
-            "name": "tests",
-            "configurePreset": "tests",
-            "output": {
-                "outputOnFailure": true
+            "name": "asan-ubsan",
+            "inherits": "base",
+            "configurePreset": "asan-ubsan",
+            "environment": {
+                "ASAN_OPTIONS": "halt_on_error=1",
+                "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1"
             }
+        },
+        {
+            "name": "tsan",
+            "inherits": "base",
+            "configurePreset": "tsan",
+            "environment": { "TSAN_OPTIONS": "halt_on_error=1" }
         }
     ]
 }

@@ -1,202 +1,178 @@
-# Измерение производительности ValStore
+# ValStore benchmarks
 
-Все команды выполняются из корня проекта. Для отдельных операций используется Google Benchmark, для полного процесса CLI и задержек клиентских сессий — отдельные скрипты на Python 3.9+ без внешних пакетов.
+[Microbenchmarks](#microbenchmarks) · [Compare revisions](#compare-revisions) · [CLI workloads](#cli-workloads) · [Server sessions](#server-sessions)
 
-## Микробенчмарки
+Choose the measurement that matches your question. Run the examples from the repository root with CMake 3.24+ and a C++23 compiler. The optional Python tools use only the standard library.
 
-Для сборки нужны C++23 и CMake. CMake ищет установленный Google Benchmark. Если пакет отсутствует, CMake загрузит исходники. Для автономной сборки передайте `-DFETCHCONTENT_SOURCE_DIR_BENCHMARK=/path/to/benchmark`.
+| Question | Tool | Measurement |
+|---|---|---|
+| Which operation changed? | Google Benchmark via CTest | CPU time per iteration |
+| How long does a command stream take? | CLI workload driver | Elapsed time per process |
+| How does concurrency affect clients? | Session driver | Requests per second and latency percentiles |
+
+## Microbenchmarks
 
 ```sh
 cmake --preset benchmarks
-cmake --build --preset benchmarks --parallel
+cmake --build --preset benchmarks --parallel 4
 ctest --preset benchmarks
 ```
 
-CTest последовательно запускает девять программ Google Benchmark. Каждая выполняет пять повторов и сохраняет JSON в `build/benchmarks/reports/micro/`. Для этого Python не требуется.
+CMake looks for Google Benchmark 1.10 and downloads the source if needed. For an offline build, add `-DFETCHCONTENT_SOURCE_DIR_BENCHMARK=/path/to/benchmark` to the configure command.
 
-Для быстрой локальной проверки без замера времени используйте `python3 benchmarks/run.py --check`. Проверка выполняет каждую регистрацию с минимальным числом итераций и сверяет JSON со списком регистраций и именами из [базы micro-v2](results/history/micro-v2.json). Фиксированные серии сохраняют заданное в C++ число итераций. Нулевое время из-за разрешения таймера допустимо только при проверке.
+CTest runs nine executables sequentially with five repetitions per case. Find the raw JSON files in `build/benchmarks/reports/micro/`. This path requires no Python installation.
 
-Для сравнения двух версий используйте дополнительный скрипт с квартилями. Проведите первый замер через `python3 benchmarks/run.py --output build/results/before`, внесите изменения и пересоберите проект. Для отдельной серии выберите одни и те же группы в обеих версиях.
+| Group | Cases | Scope |
+|---|---:|---|
+| `storage` | 33 | Key access and collection updates |
+| `ttl` | 25 | Scheduling, rescheduling, cancellation, and expiration |
+| `growth` | 26 | Collection growth, memory limits, and intersections |
+| `set` | 41 | Membership, mutation, and set algebra |
+| `list` | 16 | Range reads and edits |
+| `geo` | 35 | QuadTree construction, updates, and radius queries |
+| `parser` | 39 | Lexing, conversion, dispatch, execution, and formatting |
+| `lookup` | 8 | Individual stages of a long-key `GET` |
+| `hashmap` | 39 | Insertion, lookup, deletion, iteration, and replacement |
+| **Total** | **262** | [Expected cases](results/history/micro-v2.json) |
+
+Run one group with `ctest --preset benchmarks -R '^benchmark[.]geo$'`. To validate registrations and JSON without collecting representative timings, run `python3 benchmarks/run.py --check`.
+
+### Reading case names
+
+Setup, key generation, and restoring collections generally happen outside the timed section. Insertion benchmarks include the cost of filling an empty structure. The key and shuffle generators use seed 42 for storage and hash maps, and 2026 for Geo and TTL. Standard libraries may produce different sequences.
+
+<details>
+<summary>Hash maps, storage, and expiration</summary>
+
+- **Hash maps.** Names encode the operation, key distribution, and entry count. `Integer` and `Stride` use steps of 1 and 16. `Random` uses 64-bit keys and `Short` uses strings such as `key:123`. The last argument enables reservation for `Insert` or sets the hit percentage for `Find`. `Mixed` replaces every fourth key and looks up the rest. An iteration covers a full pass. Throughput counts erasing and inserting as separate operations.
+- **Storage.** `Set` takes the value size in bytes and a switch for a 60-second lifetime. `Get/Hit` and `Exists` visit 10,000 shuffled keys. `Mixed` takes the write percentage. `RemoveMembers` and `PopFront` time 32 operations with a given initial size and memory-limit flag. `Erase` removes every key.
+- **Expiration.** `ExpireCycle` uses a controlled clock and 10,000 keys with 0%, 50%, or 100% due. `Deadlines` takes the key count, deadline distribution, and prefix flag. Distributions 0, 1, and 2 mean identical, increasing, and shuffled deadlines. Prefixes use 3 or 64 characters. `Expire` adds the percentage due.
+
+</details>
+
+<details>
+<summary>Lists, sets, and growth</summary>
+
+- **Growth.** `Grow` runs 32 single-value commands. Its arguments specify the initial size, memory limit flag, and expected rejection. `Intersect` measures one command given two set sizes and the overlap count.
+- **Sets.** `Algebra` takes the first and subsequent set sizes, key count, overlap percentage relative to the smallest set, and string length. `ReadSet` measures enumeration and membership. `Remove` times 32 successful removals. `MoveMember` times a round trip, so divide by two for a single move. `MixedInsert` adds five strings, two new, to a set of 4,096 members.
+- **Lists.** `ReadRange` measures one range query. `EditList` performs 16 independent insertions, replacements, or pops. Edits target the middle of the list and each pop drains the list.
+
+</details>
+
+<details>
+<summary>Geospatial queries, parsing, and long keys</summary>
+
+- **Geo.** Searches check names, distances, and ordering against a full scan before timing. The first arguments specify point count and distribution, with 0 for global and 1 for clustered points. `Search` adds radius in metres and the result limit, where 0 means unlimited. `MoveCoincident` takes only the number of colocated points. `candidates` counts distance calculations and `bytes` estimates index memory under ValStore's accounting rules.
+- **Parser.** Cases isolate tokenization, type conversion, dispatch, command execution, and reply formatting. `ScanToken` scans arguments up to 4,096 bytes. `ReadKey` executes a full `GET`.
+- **Lookup.** Each iteration processes one of 4,096 or 40,960 keys sharing a prefix. `HashKey`, `FindKey`, `ParseGet`, and `ExecuteGet` isolate hashing, table lookup, parsing, and execution without formatting or file I/O.
+
+</details>
+
+## Compare revisions
+
+Keep the machine, compiler, build flags, and inputs fixed. Save the first run in a new directory.
 
 ```sh
+python3 benchmarks/run.py --output build/results/before
+```
+
+After changing the code, rebuild and measure again.
+
+```sh
+cmake --build --preset benchmarks --parallel 4
 python3 benchmarks/run.py --output build/results/after
 python3 benchmarks/micro/compare.py build/results/before/summary.json build/results/after/summary.json
+```
+
+A positive change means the operation took longer. Each `summary.json` stores CPU time in nanoseconds per iteration, including the median and both quartiles. The raw reports retain every repetition. Pass `--metric real_time` when comparing two raw reports by elapsed time.
+
+For a narrower comparison, use the same options on both revisions.
+
+```sh
 python3 benchmarks/run.py --groups set storage --repetitions 7 --seconds 0.04 --output build/results/collections
 ```
 
-Каждая группа запускается отдельно и последовательно. `--bin-dir` задаёт каталог исполняемых файлов. По умолчанию выполняется пять повторов с целевым минимумом 0,02 секунды для адаптивных замеров. Каталог отчёта должен быть новым. При сбое в нём остаются исходные JSON для диагностики. Только после проверки всех групп появляется `summary.json` с платформой, параметрами запуска и квартилями Q1, медианой и Q3 процессорного времени в наносекундах за итерацию. Исходные файлы содержат контекст Google Benchmark, отдельные повторы и счётчики. Для сравнения используйте одинаковые машину, компилятор, параметры сборки и нагрузку.
+The default target is 0.02 seconds per adaptive run. Fixed-iteration cases retain their specified counts. Use `--bin-dir` to select a different binary directory.
 
-Регулярный набор micro-v2 включает 262 сценария. На macOS ARM64 в Release с Clang 23.1.8 и Google Benchmark 1.10.0 полный прогон из 1310 измерений занял около 45 секунд. Библиотека не смогла закрепить поток за ядром и определить частоту процессора. При сравнении учитывайте разброс и повторяйте замеры на одной машине. Из предыдущей серии исключены сравнения со стандартной таблицей, экспериментальные хешеры и альтернативный порядок обхода множеств. Сокращены промежуточные размеры и сочетания аргументов. В именах сценариев HashMap убран повторяющийся компонент `HashMap/`. Для сравнения версий запускайте одну серию на обеих сборках.
-
-| Группа | Сценариев | Что измеряем |
-|---|---:|---|
-| storage | 33 | Доступ к ключам и изменения коллекций через Storage |
-| ttl | 25 | Планирование, перенос, отмена и истечение сроков |
-| growth | 26 | Рост списка и множества, отказ по лимиту, пересечение |
-| set | 41 | Чтение, изменение и алгебра множеств |
-| list | 16 | Чтение диапазона и изменение списка |
-| geo | 35 | Построение, обновление и поиск в QuadTree |
-| parser | 39 | Лексер, типизация, выбор команды, выполнение, форматирование |
-| lookup | 8 | Этапы GET с длинными ключами |
-| hashmap | 39 | Вставка, поиск, удаление, обход и замена ключей |
-
-Генерация ключей, заполнение перед запросами и восстановление изменённых коллекций выполняются вне таймера. Вставки в пустую таблицу или индекс измеряют само заполнение. Начальное значение генератора для ключей и перемешивания HashMap и Storage равно 42, для Geo и TTL равно 2026. Реализация перемешивания и распределений может различаться между стандартными библиотеками.
-
-### HashMap
-
-Имя содержит операцию, тип ключей и размер таблицы в записях. Integer и Stride используют шаги 1 и 16. Random содержит псевдослучайные 64-битные числа, Short — строки вида `key:123`. При 12 943 записях занято около 79% таблицы из 16 384 ячеек. Самый тяжёлый сценарий Mixed обрабатывает миллион строковых ключей.
-
-Время в JSON соответствует полному проходу. Последнее число в Insert включает резервирование при значении 1, в Find задаёт долю попаданий в процентах. Erase удаляет ключи в перемешанном порядке. Iterate суммирует значения. Mixed заменяет каждый четвёртый ключ, остальные ищет. Счётчик `items_per_second` учитывает удаление и вставку как две операции.
-
-### Сроки жизни ключей
-
-В `ExpireCycle` все 10 000 ключей имеют TTL. Управляемые часы переводятся точно на первый срок истечения до начала измерения. Проверяется остаток ключей для 0, 50 и 100 процентов истекших записей.
-
-Проверка индекса TTL включает назначение срока, перенос, удаление ключа и массовое истечение. В `Deadlines` первые три числа задают количество ключей, распределение сроков и длину префикса. Распределение 0 задаёт единый срок, 1 — возрастающие сроки, 2 — перестановку с фиксированным начальным значением 2026. Префикс 0 содержит три символа, 1 — 64. Четвёртое число для `Expire` задаёт процент истёкших ключей.
-
-```sh
-python3 benchmarks/run.py --groups ttl --output build/results/ttl
-```
-
-### Хранилище и коллекции
-
-Для Set первый параметр задаёт длину значения в байтах, второй включает TTL на 60 секунд. Get/Hit и Exists обходят 10 000 ключей в перемешанном порядке. Get/Miss ищет отсутствующий ключ в заполненной базе. Expire назначает срок, Keys возвращает все имена. В Mixed параметр задаёт процент записей среди чтений и записей.
-
-Проверка Storage и SetType включает поиск, удаление и влияние лимита памяти на SREM и LPOP. В `RemoveMembers` и `PopFront` первый параметр задаёт исходный размер коллекции, второй включает лимит при значении 1. Время в JSON для этих двух сценариев относится к серии из 32 операций. Для `Erase` единица измерения — удаление всех ключей.
-
-```sh
-python3 benchmarks/run.py --groups storage --output build/results/storage
-```
-
-### Вставки и пересечение множеств
-
-Замеры SADD, LPUSH, RPUSH и SINTER используют `Database::execute`. Для `Grow` задаются начальный размер, наличие лимита и ожидаемый отказ. Каждый замер включает 32 команды с одним аргументом. Для `Intersect` задаются размеры меньшего и большего множества и число общих элементов. Каждый замер включает одну команду.
-
-```sh
-python3 benchmarks/run.py --groups growth --output build/results/growth
-```
-
-### Множества
-
-```sh
-python3 benchmarks/run.py --groups set --output build/results/set
-```
-
-- `Algebra` принимает размеры первого и каждого следующего множества, количество ключей, процент общих элементов от размера меньшего множества и длину строки в байтах. У всех множеств общая часть одна и та же, остальные элементы уникальны.
-- `Remove` выполняет 32 успешные команды SREM через Database с лимитом памяти или без него. `Execute/RemoveMembers` в группе parser проверяет стоимость обращения к отсутствующим элементам.
-- `ReadSet` измеряет SMEMBERS и SISMEMBER для заданного числа элементов и длины строки.
-- `MoveMember` измеряет два переноса туда и обратно. Первый параметр задаёт число постоянных элементов в каждом множестве, второй включает лимит памяти. Для времени одной операции разделите время итерации на два.
-- `MixedInsert` добавляет к 4096 элементам пакет из пяти строк, среди которых две новые. При включённом лимите свободно ровно 10 байт.
-
-### Списки
-
-В `ReadRange` измеряется один LRANGE с заданными размером списка и числом возвращаемых элементов. В `EditList` измеряются 16 независимых команд LINSERT, LSET или LPOP. Первый параметр задаёт размер списка, второй включает лимит памяти. Вставка и замена выполняются в середине, LPOP извлекает весь список.
-
-### Геоиндекс
-
-Вставки, перемещения и поиск в QuadTree измеряются напрямую через `GeoSpatialIndex`. Перед измерением поиска бенчмарк проверяет имена, расстояния и порядок результатов по полному перебору.
-
-```sh
-python3 benchmarks/run.py --groups geo --output build/results/geo
-```
-
-Начальное значение генератора 2026. В `MoveCoincident` единственный параметр задаёт число точек с одинаковыми координатами. В остальных сценариях первые два параметра задают число точек и распределение. Значение 0 означает разброс по миру, 1 — плотный кластер. В `Search` следующие два параметра задают радиус в метрах и `COUNT`. Ноль снимает ограничение на число результатов. Счётчик `candidates` показывает число вычислений расстояния, `bytes` — оценку памяти индекса по правилам ValStore. Эта оценка не включает позицию точки в листе. Замеры при удвоении входа и команды запуска.
-
-### Разбор и выполнение команд
-
-Замеры парсера и команд с переменным числом аргументов включают токенизацию, типизацию, поиск обработчика, полный вызов `Database::execute` и форматирование готового ответа.
-
-```sh
-python3 benchmarks/run.py --groups parser --output build/results/parser
-```
-
-Сравнение реализаций лексера включает поиск границ аргументов длиной до 4096 байт (`ScanToken`) и полный вызов GET (`ReadKey`). Для сравнения двух сборок на одной машине выполните из корня проекта
+<details>
+<summary>Compare scalar and SIMD lexer builds</summary>
 
 ```sh
 for mode in OFF ON; do
     cmake --preset benchmarks -B "build/parser-$mode" -DVALSTORE_ENABLE_SIMD="$mode"
-    cmake --build "build/parser-$mode" --target parser_bench --parallel
-    "./build/parser-$mode/benchmarks/parser_bench" --benchmark_filter='^(Tokenize|ScanToken|ReadKey|Execute/Exists)' --benchmark_min_time=0.012s --benchmark_repetitions=8 --benchmark_out="build/parser-$mode.json" --benchmark_out_format=json
+    cmake --build "build/parser-$mode" --target parser_bench --parallel 4
+    "./build/parser-$mode/benchmarks/parser_bench" \
+        --benchmark_filter='^(Tokenize|ScanToken|ReadKey|Execute/Exists)' \
+        --benchmark_min_time=0.012s --benchmark_repetitions=8 \
+        --benchmark_out="build/parser-$mode.json" --benchmark_out_format=json
 done
 python3 benchmarks/micro/compare.py build/parser-OFF.json build/parser-ON.json
 ```
 
-### Изоляция обработки длинных ключей
+</details>
 
-Группа `lookup` использует 4096 или 40 960 ключей с общим префиксом. Каждая итерация обрабатывает один ключ. HashKey вычисляет хеш, FindKey ищет ключ в заполненной таблице, ParseGet разбирает команду, ExecuteGet вызывает `Database::execute` без форматирования и файлового ввода.
+## CLI workloads
 
-При сравнении двух сырых JSON одной группы можно передать `--metric real_time` в `micro/compare.py`. По умолчанию сравниваются медианы CPU. Положительное изменение означает рост времени. Набор сценариев должен совпадать.
-
-## Проверка переносимости CLI
-
-Для проверки собранного приложения без измерения времени из корня проекта выполните
+Build the Release executable and verify its replies before measuring it.
 
 ```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
 python3 benchmarks/cli/verify.py build/release/bin/valstore
+python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5 --save build/release/base.json
 ```
 
-Укажите путь к исполняемому файлу своей сборки. Скрипт проверяет 12 групп в масштабах ×1 и ×10, каждую через обычный файл и канал с окончаниями строк LF и CRLF. Всего 96 запусков. Входные файлы приводятся к LF перед сверкой SHA-256 и подготовкой обоих вариантов. Только на Windows системные CRLF в ответе приводятся к LF. Во всех остальных отношениях ответ, включая приглашения консоли, должен совпасть с эталоном побайтово.
+The verifier checks 12 workloads at two scales through files and pipes with LF and CRLF input. It compares all 96 outputs, including prompts, against the saved [original](results/refactor.json) and [scaled](results/refactor-scale10.json) digests. On Windows, it normalizes CRLF in replies to LF.
 
-Эталоны хранятся в [refactor.json](results/refactor.json) и [refactor-scale10.json](results/refactor-scale10.json). При первом несовпадении скрипт завершается с ошибкой и указывает группу, масштаб, окончание строки и источник ввода.
+After rebuilding, repeat the same workloads against the saved baseline.
 
-## Сравнение CLI после изменений
+```sh
+python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5 \
+    --baseline build/release/base.json --save build/release/current.json
+```
 
-Соберите Release через CMake. По умолчанию скрипт запускает `build/release/bin/valstore`. Другой путь можно передать через `--binary`.
+The timer includes startup, input, execution, output, and shutdown. It excludes workload generation and reply verification. The driver warms up once before each series and rejects inconsistent replies, mismatched inputs, process errors, and timeouts.
+
+| Option | Purpose |
+|---|---|
+| `--cases 7 9 10 11` | Select sets, Geo, Geo search, and mixed workloads |
+| `--scale N` | Increase the working set using patterns from the 11 smoke inputs |
+| `--repeat N` | Repeat a workload in one process with `FLUSHDB` between copies |
+| `--runs N` | Set the number of timed processes after warm-up, default 3 |
+| `--timeout N` | Set the per-process timeout in seconds, default 120 |
+| `--binary PATH` | Use an executable outside `build/release/bin/` |
+
+Workload 12 is synthetic. It operates on 4,096 distinct keys per scale unit with a shared prefix and equal byte sums. Actual hash collisions depend on the implementation.
+
+### Interpreting results
+
+| Metric | Meaning |
+|---|---|
+| `avg ms`, `median_ms` | Mean and median elapsed time in milliseconds |
+| `speedup` | Baseline mean divided by current mean. Values above 1 indicate faster execution. |
+| `Norm` | Faster mean divided by the evaluated mean for one workload |
+| `Best`, `Harmean` | Equally weighted arithmetic and harmonic means of the normalized scores |
+
+These scores compare two local builds. For a series of changes, keep the same baseline and track `speedup`. GitHub Actions uses medians and a [second pass for potential regressions](../docs/testing.md#regression-warnings).
+
+## Server sessions
+
+Run on a trusted network. The driver connects over loopback, while the server listens on all IPv4 interfaces. The driver chooses a free port and stops its server after each scenario.
 
 ```sh
 cmake --preset release
-cmake --build --preset release --parallel
-python3 benchmarks/cli/cli_bench.py --baseline benchmarks/results/refactor.json --save build/release/next.json
-```
-
-Увеличенная нагрузка для четырёх групп и пять измерений на группу
-
-```sh
-python3 benchmarks/cli/cli_bench.py --scale 10 --cases 7 9 10 11 --runs 5 --baseline benchmarks/results/refactor-scale10.json
-```
-
-Для коротких тестов запуск процесса может занять большую часть времени. Параметр `--repeat` повторяет набор внутри одного процесса с `FLUSHDB` между повторами. В отчёте указано время всего процесса. Для нового размера сначала зафиксируйте базу на своей машине, затем повторите замер после правок.
-
-```sh
-python3 benchmarks/cli/cli_bench.py --cases 8 10 --repeat 100 --save build/release/base.json
-python3 benchmarks/cli/cli_bench.py --cases 8 10 --repeat 100 --baseline build/release/base.json
-```
-
-## Что измеряется
-
-Для каждой группы запускается отдельный консольный процесс без TCP и без лимита памяти. После одного прогрева выполняются три измерения. Время в миллисекундах включает запуск, чтение из файла, выполнение команд, запись ответов во временный файл и завершение процесса. Подготовка данных и проверка ответов выполняются за пределами замера. На Windows системные окончания строк CRLF в ответе приводятся к LF перед сверкой.
-
-- `--scale 1` использует 11 исходных файлов `tests/smoke/*.in` с окончаниями строк LF.
-- `--scale N` расширяет вход по шаблонам smoke-тестов. Для групп 1–4 меняются имена ключей, для списков растёт число операций на тех же ключах, для множеств добавляются новые элементы. Для Geo добавляются имена точек с небольшим сдвигом широты. Mixed совмещает эти приёмы. В Keychurn сохраняется исходный `FLUSHDB`.
-- Группа 12 синтетическая. Для 4096 × N различных ключей с общим префиксом и одинаковой суммой байтов выполняются SET, GET, DEL, EXISTS и DBSIZE. Совпадение хешей в текущей реализации не гарантируется. Исходного Hashflood в репозитории нет.
-- Для каждой группы сохраняются SHA-256 входа и полного вывода, включая консольное приглашение. Скрипт проверяет стабильность вывода, а с `--baseline` требует совпадения входа и вывода с сохранённой версией. Это проверка регрессий. При несовпадении, ошибке процесса или таймауте (по умолчанию 120 секунд) скрипт завершается с ошибкой без начисления баллов.
-
-## Отчёты и метрики
-
-Для проверки вывода CLI используются `refactor.json` и `refactor-scale10.json`. Набор сценариев Google Benchmark сверяется с [micro-v2.json](results/history/micro-v2.json). Результаты собственных запусков сохраняйте в `build/results/`.
-
-`avg ms` — среднее арифметическое запусков. В JSON также сохраняется медиана `median_ms` в миллисекундах. `speedup` — время базовой версии, делённое на время текущей. Значение выше 1 означает ускорение.
-
-Для каждой группы локальный `Norm` равен меньшему из двух средних времён, делённому на среднее время оцениваемой версии. `Best` и `Harmean` — арифметическое и гармоническое средние этих долей с равными весами по выбранным группам. 100% означает победу или равенство во всех выбранных группах только среди двух сравниваемых версий. Закрытые входные данные, аппаратная платформа и времена лидеров турнира недоступны. Для сравнения нескольких итераций используйте один и тот же базовый отчёт и столбец `speedup`.
-
-## Серверные сессии
-
-Эти тесты запускаются отдельно от однопоточных замеров CLI. Для сравнения пула потоков с экспериментальным циклом событий на macOS или Linux нужны Python 3.9+ и свободные файловые дескрипторы для обоих концов каждого соединения.
-
-```sh
-cmake --preset benchmarks
-cmake --build --preset benchmarks --target session_bench --parallel
-python3 benchmarks/server/bench.py --modes pool poll --output build/results/sessions.json
-```
-
-Для проверки штатного сервера по TCP запустите следующую команду в локальной среде. Клиент подключается по 127.0.0.1, штатный сервер слушает на всех IPv4-интерфейсах. Скрипт выбирает свободный порт и завершает свой процесс сервера после каждого сценария.
-
-```sh
-cmake --preset release
-cmake --build --preset release --target valstore --parallel
+cmake --build --preset release --target valstore --parallel 4
 python3 benchmarks/server/bench.py --modes tcp --output build/results/tcp.json
 ```
 
-Проверка простоя определяет, придётся ли новому клиенту ждать освобождения соединения. Для активных клиентов после прогрева 200 мс измеряются число обслуженных клиентов, запросы в секунду и задержки p50, p95 и p99 в микросекундах.
+The idle test checks whether a new client must wait for a worker. Active tests warm up for 200 ms and report clients served, requests per second, and p50, p95, and p99 latency in microseconds.
 
-Параметры `--clients 1 8 32 128 512`, `--runs 3` и `--seconds 1` задают размеры нагрузки, число повторов и длительность измерения. В проверке простоя `--idle` задаёт число соединений перед контрольным клиентом. По умолчанию это число логических процессоров, минимум два. При необходимости укажите фактический размер пула. Флаг `--binary` задаёт путь к CLI, `--helper` — к session_bench.
+On Linux and macOS, compare the worker pool with the experimental polling loop using local socket pairs.
+
+```sh
+cmake --preset benchmarks
+cmake --build --preset benchmarks --target session_bench --parallel 4
+python3 benchmarks/server/bench.py --modes pool poll --output build/results/sessions.json
+```
+
+Use `--clients 1 8 32 128 512` to select concurrency, `--runs 3` for repetitions, and `--seconds 1` for the measurement window. Set `--idle` to the worker count. Its default is the number of logical CPUs, with a minimum of two. Allow enough file descriptors for both ends of each connection.

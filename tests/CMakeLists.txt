@@ -11,8 +11,8 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
-add_executable(
-    valstore_unit_tests
+add_library(
+    valstore_unit_objects OBJECT
     unit/database/commands/registry_ut.cpp
     unit/protocol/response/reply_ut.cpp
     unit/containers/hash_map/hashmap_ut.cpp
@@ -29,12 +29,15 @@ add_executable(
     unit/database/storage/values/string_type_ut.cpp
     unit/database/storage/expiration/ttl_manager_ut.cpp
 )
-target_include_directories(valstore_unit_tests PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(valstore_unit_tests PRIVATE valstore::core GTest::gmock_main)
+target_include_directories(valstore_unit_objects PRIVATE ${PROJECT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(valstore_unit_objects PUBLIC valstore::core GTest::gmock)
+
+add_executable(valstore_unit_tests)
+target_link_libraries(valstore_unit_tests PRIVATE valstore_unit_objects GTest::gmock_main)
 gtest_discover_tests(valstore_unit_tests NO_PRETTY_TYPES NO_PRETTY_VALUES)
 
-add_executable(
-    valstore_integration_tests
+add_library(
+    valstore_integration_objects OBJECT
     integration/cli_ut.cpp
     integration/commands_ut.cpp
     integration/database_ut.cpp
@@ -43,7 +46,10 @@ add_executable(
     integration/sets_ut.cpp
     integration/session_ut.cpp
 )
-target_link_libraries(valstore_integration_tests PRIVATE valstore_app GTest::gtest_main)
+target_link_libraries(valstore_integration_objects PUBLIC valstore_app GTest::gtest)
+
+add_executable(valstore_integration_tests)
+target_link_libraries(valstore_integration_tests PRIVATE valstore_integration_objects GTest::gtest_main)
 gtest_discover_tests(valstore_integration_tests NO_PRETTY_VALUES)
 
 if(VALSTORE_TEST_TCP)

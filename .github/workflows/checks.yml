@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  REVISION: ${{ inputs.revision }}
+
 jobs:
   test:
     name: ${{ matrix.label }} · ${{ matrix.mode }}
@@ -23,39 +26,39 @@ jobs:
             platform: GCC
             runner: ubuntu-26.04
             mode: Release
+            preset: tests-release
           - label: Ubuntu 26.04 · Clang 22
             platform: Clang
             runner: ubuntu-26.04
             mode: Debug
-            scalar: true
+            preset: tests-scalar
           - label: Ubuntu 26.04 · Clang 22
             platform: Clang
             runner: ubuntu-26.04
             mode: ASan-UBSan
-            sanitizer: address,undefined
+            preset: asan-ubsan
           - label: macOS 15 · Clang
             platform: macOS
             runner: macos-15
             mode: Release
+            preset: tests-release
           - label: macOS 15 · Clang
             platform: macOS
             runner: macos-15
             mode: TSan
-            sanitizer: thread
+            preset: tsan
           - label: Windows 2025 · MSVC
             platform: MSVC
             runner: windows-2025
             mode: Release
+            preset: tests-release
 
     defaults:
       run:
         shell: bash
     env:
       PLATFORM: ${{ matrix.platform }}
-      MODE: ${{ matrix.mode }}
-      ASAN_OPTIONS: halt_on_error=1
-      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-      TSAN_OPTIONS: halt_on_error=1
+      PRESET: ${{ matrix.preset }}
 
     steps:
       - uses: actions/checkout@v7
@@ -77,38 +80,21 @@ jobs:
           esac
 
       - name: Configure C++23
-        env:
-          SANITIZER: ${{ matrix.sanitizer }}
-          SCALAR: ${{ matrix.scalar }}
-        run: |
-          config=Debug
-          if [[ "$MODE" == Release ]]; then config=Release; fi
-          if [[ -n "$SANITIZER" ]]; then
-            export CXXFLAGS="-fsanitize=$SANITIZER -fno-omit-frame-pointer"
-          fi
-          simd=ON
-          if [[ "$SCALAR" == true ]]; then simd=OFF; fi
-          echo "CONFIG=$config" >> "$GITHUB_ENV"
-          cmake -S . -B build -DCMAKE_BUILD_TYPE="$config" \
-            -DVALSTORE_BUILD_TESTS=ON -DVALSTORE_TEST_TCP=ON \
-            -DVALSTORE_ENABLE_SIMD="$simd"
+        run: cmake --preset "$PRESET" -DVALSTORE_TEST_TCP=ON
 
       - name: Build
-        run: cmake --build build --config "$CONFIG" --parallel 2
+        run: cmake --build --preset "$PRESET" --parallel 2
 
       - name: Run tests
-        run: |
-          ctest --test-dir build -C "$CONFIG" --output-on-failure --no-tests=error \
-            --timeout 120 --output-junit "$GITHUB_WORKSPACE/results.xml"
+        run: ctest --preset "$PRESET" --output-junit "$GITHUB_WORKSPACE/results.xml"
 
       - name: Verify CLI output
-        if: "!matrix.sanitizer"
+        if: matrix.preset == 'tests-release' || matrix.preset == 'tests-scalar'
         run: |
-          binary=build/bin/valstore
           if [[ "$PLATFORM" == MSVC ]]; then
-            python benchmarks/cli/verify.py "build/bin/$CONFIG/valstore.exe"
+            python benchmarks/cli/verify.py "build/$PRESET/bin/Release/valstore.exe"
           else
-            python3 benchmarks/cli/verify.py "$binary"
+            python3 benchmarks/cli/verify.py "build/$PRESET/bin/valstore"
           fi
 
       - name: Check FetchContent integration
@@ -122,24 +108,25 @@ jobs:
           ctest --test-dir build/consumer -C Release --output-on-failure --no-tests=error
 
       - name: Upload test results
-        if: always() && hashFiles('results.xml', 'build/Testing/Temporary/LastTest.log') != ''
+        if: always() && hashFiles('results.xml', 'build/*/Testing/Temporary/LastTest.log') != ''
         uses: actions/upload-artifact@v7
         with:
           name: tests-${{ matrix.platform }}-${{ matrix.mode }}-${{ inputs.revision }}
           path: |
             results.xml
-            build/Testing/Temporary/LastTest.log
+            build/*/Testing/Temporary/LastTest.log
           if-no-files-found: error
           retention-days: 14
 
   coverage:
     name: Ubuntu 26.04 · Clang 22 · Coverage and lint
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision }}
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Set up LLVM
@@ -148,79 +135,118 @@ jobs:
           sudo apt-get install -y llvm-22 clang-tidy-22
           echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
 
-      - name: Run tests, measure coverage and lint
-        run: bash scripts/check.sh
-
-      - name: Summarize coverage
+      - name: Run tests and generate LLVM coverage
         run: |
-          for suite in unit integration; do
-            echo "### $suite coverage"
-            echo '```'
-            cat "build/checks/reports/$suite/coverage.txt"
-            echo '```'
-          done >> "$GITHUB_STEP_SUMMARY"
+          cmake --preset coverage
+          cmake --build --preset coverage --parallel 2
+
+      - name: Measure parent coverage when supported
+        run: |
+          if git cat-file -e HEAD^1:cmake/ReportCoverage.cmake 2>/dev/null; then
+            git worktree add --detach build/parent HEAD^1
+            (cd build/parent && cmake --preset coverage && cmake --build --preset coverage --parallel 2)
+            baseline=build/coverage/reports/baseline
+            mkdir -p "$baseline/combined"
+            cp build/parent/build/coverage/reports/combined/coverage.json "$baseline/combined/"
+            git rev-parse HEAD^1 > "$baseline/revision"
+          fi
+
+      - name: Summarize combined coverage
+        run: PYTHONPATH=benchmarks python3 .github/scripts/report.py coverage
+
+      - name: Run clang-tidy
+        run: cmake --build --preset lint
 
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: always() && hashFiles('build/coverage/reports/*.xml') != ''
         with:
           name: coverage-${{ inputs.revision }}
           path: |
-            build/checks/reports/*/html/
-            build/checks/reports/*/coverage.json
-            build/checks/reports/*/tests.xml
+            build/coverage/reports/*/html/
+            build/coverage/reports/*/coverage.json
+            build/coverage/reports/*/coverage.txt
+            build/coverage/reports/*.xml
+            build/coverage/reports/baseline/
           if-no-files-found: error
           retention-days: 14
 
   benchmarks:
     name: Ubuntu 26.04 · GCC 15 · Benchmarks
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       CXX: g++-15
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.revision }}
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Build Release benchmarks
         run: |
-          cmake --preset benchmarks -DVALSTORE_BUILD_CLI=ON
+          cmake --preset benchmarks
           cmake --build --preset benchmarks --parallel 2
 
-      - name: Run Google Benchmark
-        run: ctest --preset benchmarks
-
-      - name: Validate benchmark results
+      - name: Build parent benchmarks when supported
         run: |
-          jq -r '.cases | keys[]' benchmarks/results/history/micro-v2.json > build/expected.txt
-          jq -r '
-            (input_filename | split("/") | last | rtrimstr(".json")) as $group |
-            .benchmarks | group_by(.run_name)[] |
-            map(select(.run_type == "iteration")) |
-            if length != 5 or any(.error_occurred or .skipped or .cpu_time <= 0)
-            then error("Invalid samples in " + $group)
-            else $group + "/" + .[0].run_name end
-          ' build/benchmarks/reports/micro/*.json | LC_ALL=C sort > build/measured.txt
-          diff -u build/expected.txt build/measured.txt
+          if git cat-file -e HEAD^1:benchmarks/results/history/micro-v2.json 2>/dev/null; then
+            git worktree add --detach build/parent HEAD^1
+            cd build/parent
+            cmake --preset benchmarks -DVALSTORE_BUILD_CLI=ON
+            cmake --build --preset benchmarks --parallel 2
+          fi
 
-      - name: Measure end-to-end CLI workloads
+      - name: Run Google Benchmark and CLI workloads
         run: |
-          python3 benchmarks/cli/cli_bench.py --binary build/benchmarks/bin/valstore \
-            --scale 10 --runs 3 --save build/benchmarks/reports/cli.json
+          reports=build/benchmarks/reports
+          cli=(python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5)
+          if [[ -d build/parent ]]; then
+            (cd build/parent && ctest --preset benchmarks)
+            cp -R "build/parent/$reports" "$reports/baseline"
+            git rev-parse HEAD^1 > "$reports/baseline/revision"
+            "${cli[@]}" --binary build/parent/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json"
+            cli+=(--baseline "$reports/baseline/cli.json")
+          fi
 
-      - name: Summarize timings
+          ctest --preset benchmarks
+          "${cli[@]}" --binary build/benchmarks/bin/valstore --save "$reports/cli.json"
+
+      - name: Select workloads to recheck
+        id: recheck
+        if: hashFiles('build/benchmarks/reports/baseline/revision') != ''
+        run: PYTHONPATH=benchmarks python3 .github/scripts/report.py benchmarks --plan
+
+      - name: Repeat potential slowdowns in reverse order
+        if: steps.recheck.outputs.groups != '' || steps.recheck.outputs.cli == 'true'
+        env:
+          GROUP_PATTERN: ${{ steps.recheck.outputs.groups }}
+          RECHECK_CLI: ${{ steps.recheck.outputs.cli }}
         run: |
-          {
-            echo '### CLI timings'
-            echo '| Workload | Commands | Median (ms) |'
-            echo '|---|---:|---:|'
-            jq -r '.cases | to_entries[] | "| \(.key) | \(.value.commands) | \(.value.median_ms * 100 | round / 100) |"' build/benchmarks/reports/cli.json
-            echo
-            echo "Google Benchmark measured $(wc -l < build/measured.txt) cases."
-          } >> "$GITHUB_STEP_SUMMARY"
+          reports=build/benchmarks/reports
+          for directory in "$reports" "$reports/baseline"; do
+            mkdir "$directory/first"
+            if [[ -n "$GROUP_PATTERN" ]]; then cp -R "$directory/micro" "$directory/first/"; fi
+            if [[ "$RECHECK_CLI" == true ]]; then cp "$directory/cli.json" "$directory/first/"; fi
+          done
+
+          if [[ -n "$GROUP_PATTERN" ]]; then
+            pattern="^benchmark[.]($GROUP_PATTERN)$"
+            ctest --preset benchmarks -R "$pattern"
+            (cd build/parent && ctest --preset benchmarks -R "$pattern")
+            cp -R "build/parent/$reports/micro" "$reports/baseline/"
+          fi
+          if [[ "$RECHECK_CLI" == true ]]; then
+            cli=(python3 benchmarks/cli/cli_bench.py --scale 10 --runs 5)
+            "${cli[@]}" --binary build/benchmarks/bin/valstore --save "$reports/cli.json" --baseline "$reports/first/cli.json"
+            "${cli[@]}" --binary build/parent/build/benchmarks/bin/valstore --save "$reports/baseline/cli.json" --baseline "$reports/cli.json"
+          fi
+
+      - name: Compare timings and validate samples
+        run: PYTHONPATH=benchmarks python3 .github/scripts/report.py benchmarks
 
       - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('build/benchmarks/reports/**/*.json') != ''
         with:
           name: benchmarks-${{ inputs.revision }}
           path: build/benchmarks/reports/

@@ -1,79 +1,108 @@
-# Команды ValStore
+# Command reference
 
-В консоли `CLEAR` очищает экран, `QUIT` и `EXIT` завершают сеанс.
+[Keys](#keys) · [Strings](#strings) · [Lists](#lists) · [Sets](#sets) · [Geospatial indexes](#geospatial-indexes) · [Database](#database)
 
-## String
+Enter one command per line. Use double quotes around values containing spaces. In the syntax below, brackets mark optional arguments and `...` means the preceding argument or group can repeat.
 
-Строки — базовый тип. Каждый ключ хранит одно строковое значение.
+```text
+SET cart:42 "ready for checkout"
+EXPIRE cart:42 60
+GET cart:42
+```
 
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `SET` | `SET key value` | Установить значение ключа |
-| `GET` | `GET key` | Получить значение ключа |
-| `STRLEN` | `STRLEN key` | Вернуть длину строкового значения |
-| `APPEND` | `APPEND key value` | Добавить строку к существующему значению |
-| `MSET` | `MSET key value [key value ...]` | Записать несколько пар |
-| `MGET` | `MGET key [key ...]` | Прочитать значения в порядке запроса |
-| `GETSET` | `GETSET key value` | Записать значение и вернуть предыдущее |
-| `EXPIRE` | `EXPIRE key seconds` | Установить TTL ключа в секундах |
-| `TTL` | `TTL key` | Вернуть оставшееся время жизни ключа в секундах |
+In the console, `CLEAR` clears the screen. `QUIT` and `EXIT` end the session.
 
-## List
+## Keys
 
-Список — упорядоченная последовательность строк. Элементы можно добавлять и извлекать с обоих концов.
+These commands work with every value type.
 
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `LPUSH` | `LPUSH key value [value ...]` | Добавить элементы в начало списка |
-| `RPUSH` | `RPUSH key value [value ...]` | Добавить элементы в конец списка |
-| `LPOP` | `LPOP key [count]` | Извлечь и вернуть элементы из начала списка |
-| `RPOP` | `RPOP key [count]` | Извлечь и вернуть элементы из конца списка |
-| `LLEN` | `LLEN key` | Вернуть длину списка |
-| `LRANGE` | `LRANGE key start stop` | Вернуть подсписок по индексам (поддерживаются отрицательные индексы) |
-| `LINDEX` | `LINDEX key index` | Вернуть элемент по индексу |
-| `LSET` | `LSET key index value` | Установить значение элемента по индексу |
-| `LINSERT` | `LINSERT key BEFORE\|AFTER pivot value` | Вставить элемент до или после опорного значения |
+| Syntax | Effect |
+|---|---|
+| `TYPE key` | Return `string`, `list`, `set`, `geo`, or `none`. |
+| `EXISTS key [key ...]` | Count the supplied keys that exist. |
+| `KEYS [pattern]` | List matching keys. Omit the pattern to list all keys. |
+| `DEL key [key ...]` | Delete keys and return the number removed. |
+| `EXPIRE key seconds` | Set the key's lifetime in seconds. |
+| `TTL key` | Return the remaining whole seconds or indicate a missing or persistent key. |
+| `MEMORY USAGE key` | Estimate the key's memory usage in bytes. |
 
-## Set
+## Strings
 
-Множество — неупорядоченная коллекция уникальных строк.
+| Syntax | Effect |
+|---|---|
+| `SET key value` | Store a string. |
+| `GET key` | Read a string. |
+| `GETSET key value` | Replace a string and return the previous value. |
+| `STRLEN key` | Return the length in bytes. |
+| `APPEND key value` | Append text to a string. |
+| `MSET key value [key value ...]` | Store multiple key-value pairs. |
+| `MGET key [key ...]` | Read values in the requested order. |
 
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `SADD` | `SADD key member [member ...]` | Добавить элементы в множество |
-| `SREM` | `SREM key member [member ...]` | Удалить элементы из множества |
-| `SISMEMBER` | `SISMEMBER key member` | Проверить принадлежность элемента множеству |
-| `SMEMBERS` | `SMEMBERS key` | Вернуть все элементы множества |
-| `SCARD` | `SCARD key` | Вернуть количество элементов |
-| `SUNION` | `SUNION key [key ...]` | Объединение нескольких множеств |
-| `SINTER` | `SINTER key [key ...]` | Пересечение нескольких множеств |
-| `SDIFF` | `SDIFF key [key ...]` | Разность множеств (элементы первого, отсутствующие в остальных) |
-| `SMOVE` | `SMOVE source destination member` | Переместить элемент из одного множества в другое |
+## Lists
 
-## Geospatial index
+Indexes start at zero. Negative indexes count backward from the end, so `LRANGE jobs 0 -1` reads the entire list.
 
-Геопространственный индекс — хранит координаты точек (долгота, широта) и позволяет выполнять запросы по расстоянию.
+| Syntax | Effect |
+|---|---|
+| `LPUSH key value [value ...]` | Push values onto the front. |
+| `RPUSH key value [value ...]` | Push values onto the back. |
+| `LPOP key [count]` | Remove and return values from the front. |
+| `RPOP key [count]` | Remove and return values from the back. |
+| `LLEN key` | Count the elements. |
+| `LRANGE key start stop` | Read a range, including both endpoints. |
+| `LINDEX key index` | Read one element. |
+| `LSET key index value` | Replace one element. |
+| `LINSERT key BEFORE\|AFTER pivot value` | Insert a value next to the pivot. |
 
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `GEOADD` | `GEOADD key longitude latitude member [longitude latitude member ...]` | Добавить точки с координатами |
-| `GEOPOS` | `GEOPOS key member [member ...]` | Получить координаты точек |
-| `GEOCOORDS` | `GEOCOORDS key member` | Получить координаты одной точки |
-| `GEOKEYS` | `GEOKEYS key` | Перечислить имена точек |
-| `GEODIST` | `GEODIST key member1 member2 [unit]` | Вычислить расстояние между двумя точками. Единицы измерения — `m`, `km`, `mi`, `ft` |
-| `GEOSEARCH` | `GEOSEARCH key FROMLONLAT lon lat BYRADIUS radius unit [ASC\|DESC] [COUNT count]` | Найти точки в заданном радиусе от координаты |
-| `GEOSEARCHSTORE` | `GEOSEARCHSTORE dest source FROMLONLAT lon lat BYRADIUS radius unit [ASC\|DESC] [COUNT count]` | То же, но сохранить результат в новый ключ |
+## Sets
 
-## Общие команды
+A set stores unique strings. For example, `SDIFF active blocked` returns the active members that do not appear in `blocked`.
 
-| Команда | Синтаксис | Описание |
-|---------|-----------|----------|
-| `TYPE` | `TYPE key` | Вернуть тип значения — `string`, `list`, `set`, `geo`, `none` |
-| `DEL` | `DEL key [key ...]` | Удалить ключи любого типа |
-| `EXISTS` | `EXISTS key [key ...]` | Проверить существование ключей любого типа |
-| `KEYS` | `KEYS [pattern]` | Перечислить ключи по паттерну |
-| `FLUSHDB` | `FLUSHDB` | Удалить все ключи |
-| `CONFIG SET` | `CONFIG SET maxmemory <bytes>` | Установить лимит памяти в байтах (0 — без лимита) |
-| `CONFIG GET` | `CONFIG GET maxmemory` | Получить текущий лимит памяти |
-| `DBSIZE` | `DBSIZE` | Вернуть количество ключей в хранилище |
-| `MEMORY USAGE` | `MEMORY USAGE key` | Вернуть оценку потребляемой ключом памяти в байтах |
+| Syntax | Effect |
+|---|---|
+| `SADD key member [member ...]` | Add members. |
+| `SREM key member [member ...]` | Remove members. |
+| `SISMEMBER key member` | Check membership. |
+| `SMEMBERS key` | List all members. |
+| `SCARD key` | Count the members. |
+| `SUNION key [key ...]` | Return members present in any set. |
+| `SINTER key [key ...]` | Return members present in every set. |
+| `SDIFF key [key ...]` | Return members found only in the first set. |
+| `SMOVE source destination member` | Move a member between sets. |
+
+## Geospatial indexes
+
+Supply longitude first, then latitude. Distances support `m`, `km`, `mi`, and `ft`.
+
+| Syntax | Effect |
+|---|---|
+| `GEOADD key longitude latitude member [longitude latitude member ...]` | Add or update named points. |
+| `GEOPOS key member [member ...]` | Read coordinates for several points. |
+| `GEOCOORDS key member` | Read coordinates for one point. |
+| `GEOKEYS key` | List point names. |
+| `GEODIST key member1 member2 [unit]` | Measure the distance between two points. |
+
+### Radius search
+
+```text
+GEOSEARCH key FROMLONLAT lon lat BYRADIUS radius unit [ASC|DESC] [COUNT n]
+GEOSEARCHSTORE destination source FROMLONLAT lon lat BYRADIUS radius unit [ASC|DESC] [COUNT n]
+```
+
+`GEOSEARCH` returns matching names. `GEOSEARCHSTORE` saves the matches under the destination key. Use `ASC` for nearest first or `DESC` for farthest first.
+
+The following query finds up to five cafés within one kilometre of the search point.
+
+```text
+GEOADD cafes 2.3522 48.8566 central
+GEOSEARCH cafes FROMLONLAT 2.35 48.86 BYRADIUS 1 km ASC COUNT 5
+```
+
+## Database
+
+| Syntax | Effect |
+|---|---|
+| `DBSIZE` | Count the keys in the database. |
+| `CONFIG GET maxmemory` | Read the memory limit in bytes. |
+| `CONFIG SET maxmemory size` | Set the memory limit. Use `0` for unlimited storage. |
+| `FLUSHDB` | **Delete every key in the database.** |

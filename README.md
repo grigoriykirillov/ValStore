@@ -15,7 +15,7 @@ ValStore is an in-memory key-value database for C++23 applications. Developers c
 
 ## Quick start
 
-A checkout service needs to remember a shopping cart's status for one minute. Create an empty directory and save this example as `main.cpp`. It reads the status before the key expires.
+This example keeps a shopping cart status in memory for one minute. In an empty directory, save the following as `main.cpp`.
 
 ```cpp
 #include <iostream>
@@ -70,17 +70,19 @@ cmake --build build --parallel 4
 
 ## Development build
 
-The example above builds the library and the cart application. To work on ValStore itself, start in a separate directory with Python 3.10+ and LLVM 22 installed.
+To build ValStore itself, start in a separate directory. You also need Python 3.10+, Clang 22, LLVM 22, and clang-tidy 22.
 
 ```bash
 git clone https://github.com/grigoriykirillov/ValStore.git
 cd ValStore
 export PATH="/usr/lib/llvm-22/bin:$PATH"
-bash scripts/check.sh
-./build/checks/bin/valstore
+cmake --preset coverage
+cmake --build --preset coverage --parallel 4
+cmake --build --preset lint
+./build/coverage/bin/valstore
 ```
 
-The check script builds the library, console and tests in Debug mode with Clang. It runs GoogleTest, generates separate unit and integration coverage reports, and runs clang-tidy. The last command opens the console. Type `EXIT` to close it.
+The `coverage` preset builds ValStore in Debug mode with Clang and runs the unit and integration tests. Open `build/coverage/reports/combined/html/index.html` for combined coverage. The `lint` target runs clang-tidy. The last command opens the console. Type `EXIT` to close it.
 
 ## Benchmarks
 
@@ -94,11 +96,11 @@ ctest --preset benchmarks
 
 ## CLI stress test
 
-Build the Release console from the repository root. The load generator sends 12 workloads at 10× scale through the executable and measures three runs after a warm-up.
+Build the Release console from the repository root. The load generator sends 12 workloads at 10× scale through the executable and measures five runs after a warm-up.
 
 ```bash
 CXX=g++-15 cmake --preset release
 cmake --build --preset release --parallel 4
 python3 benchmarks/cli/cli_bench.py --binary build/release/bin/valstore \
-  --scale 10 --runs 3 --save build/stress.json
+  --scale 10 --runs 5 --save build/stress.json
 ```

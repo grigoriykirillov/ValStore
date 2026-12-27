@@ -1,85 +1,127 @@
-# Проверка ValStore
+# Testing ValStore
 
-## Запуск
+[Run tests](#run-tests) · [Build presets](#build-presets) · [Coverage](#coverage) · [TCP checks](#tcp-checks) · [Continuous integration](#continuous-integration)
 
-Из корня проекта с CMake 3.24 или новее и компилятором C++23 выполните
+## Run tests
+
+Start at the repository root with CMake 3.24 or newer, a C++23 compiler, and Python 3.10+. The commands below use a single-configuration generator on Linux or macOS.
 
 ```sh
 cmake --preset tests
-cmake --build --preset tests --parallel
+cmake --build --preset tests --parallel 4
 ctest --preset tests --parallel 4
-python3 benchmarks/cli/verify.py build/debug/bin/valstore
+python3 benchmarks/cli/verify.py build/tests/bin/valstore
 ```
 
-CMake ищет установленный GoogleTest с GoogleMock. Если его нет, используется GoogleTest 1.16.0 через FetchContent. Для автономной сборки передайте при конфигурации `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/path/to/googletest` с путём к корню распакованных исходников.
+CMake looks for GoogleTest with GoogleMock and downloads GoogleTest 1.16.0 through FetchContent if needed. For an offline build, add `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=/path/to/googletest` to the configure command.
 
-CTest позволяет повторить отдельный случай по имени, например
-
-```sh
-ctest --preset tests -R 'Members4096|DeadlineOverflow|UnknownOrigin'
-```
-
-Для проверки зависимости от порядка в одном процессе используйте GoogleTest напрямую
-
-```sh
-build/debug/tests/valstore_unit_tests --gtest_shuffle --gtest_repeat=10 --gtest_random_seed=2026
-build/debug/tests/valstore_integration_tests --gtest_shuffle --gtest_repeat=10 --gtest_random_seed=2026
-```
-
-## GitHub Actions
-
-При обновлении ветки CI проверяет каждый коммит из диапазона между прежней и новой ревизиями. Для новой ветки без исходной ревизии проверяется её вершина. Для pull request проверяется результат слияния с целевой веткой. В именах артефактов указан SHA проверенной ревизии.
-
-- В Linux запускаются GCC и Clang, в macOS — Clang, в Windows — MSVC. Матрица включает сборку без SIMD, ASan с UBSan и отдельный запуск TSan.
-- В Release приложение из `tests/consumer` подключает текущую копию ValStore через FetchContent. Проверка не обращается к основной ветке за кодом библиотеки.
-- `bash scripts/check.sh` запускает тесты с покрытием и clang-tidy. Для каждого набора тестов сохраняются XML, JSON и HTML. Проценты покрытия двух наборов нельзя складывать.
-- Отдельная Release-сборка запускает Google Benchmark и замеры CLI. Сводка доступна на странице запуска. Сырые результаты и отчёты хранятся 14 дней.
-
-## Структура
-
-- [Модульные тесты](../tests/unit) повторяют домены ядра. Сроками управляют через FakeClock. Проверки HashMap используют эталонную таблицу, а поиск в QuadTree сравнивают с полным перебором.
-- [Интеграционные тесты](../tests/integration) выполняют команды через публичный API. Для каждого теста создаётся отдельная база. Сценарии разделены на общие контракты команд, состояние базы, списки, множества, Geo, параметры запуска и клиентские сессии.
-- [Проверка CLI](../benchmarks/cli/verify.py) запускает реальное приложение через файл и канал. Её 96 запусков учитываются отдельно от GoogleTest и покрытия.
-
-Входные данные в [tests/smoke](../tests/smoke) предоставлены в рамках лабораторной работы и публикуются с разрешения правообладателей. Лицензия MIT проекта на эти данные не распространяется.
-
-## Локальная проверка
-
-На macOS ARM64 с Clang 23.1.8 прошли 125 модульных и 89 интеграционных сценариев GoogleTest. Количество зависит от платформы. Три проверки с парами сокетов доступны на POSIX, а сравнение двух способов умножения требует поддержки 128-битного целого.
-
-| Сборка | Проверки |
+| Suite | What it checks |
 |---|---|
-| Debug без SIMD | 214 сценариев GoogleTest, 96 запусков CLI |
-| Release с автоматическим выбором SIMD | 214 сценариев GoogleTest, 96 запусков CLI, проверка запуска Google Benchmark |
-| Debug с AddressSanitizer и UndefinedBehaviorSanitizer | 214 сценариев GoogleTest |
-| Debug с ThreadSanitizer | 214 сценариев GoogleTest |
+| [Unit](../tests/unit) | Individual components, including expiration with a controlled clock, hash table behavior against a reference container, and spatial queries against a full scan |
+| [Integration](../tests/integration) | Public commands, state transitions, CLI arguments, and client sessions |
+| [CLI](../benchmarks/cli/verify.py) | Exact output across 12 workloads, two scales, two input sources, and two line endings |
+| [Consumer](../tests/consumer) | A separate CMake project linking against `valstore::core` via FetchContent |
 
-В отдельном приложении CMake проверены подключение `valstore::core` при `VALSTORE_BUILD_CLI=OFF` и выполнение команд SET и GET.
+<details>
+<summary>Filter tests or diagnose order-dependent failures</summary>
 
-### Покрытие
+Use a regular expression to select individual CTest cases.
 
-| Область | Строки | Ветви |
-|---|---:|---:|
-| Ядро и публичный API | 3018/3072 (98,24%) | 1048/1152 (90,97%) |
-| Приложение | 256/326 (78,53%) | 108/154 (70,13%) |
-| Всего | 3274/3398 (96,35%) | 1156/1306 (88,51%) |
+```sh
+ctest --preset tests -R 'Members4096|DeadlineOverflow|UnknownOrigin' --no-tests=error
+```
 
-Измерение выполнено в Debug с LLVM 23.1.8, флагами `-fprofile-instr-generate -fcoverage-mapping`, инструментами `llvm-profdata` и `llvm-cov`. В отчёт входят `src`, `include` и `apps`. Для единого профиля общих заголовков обе тестовые цели и точка входа приложения под отдельным именем собраны во временный исполняемый файл. Перед GoogleTest он вызвал CLI с `--help`. Отдельные запуски CLI и нагрузочные проверки в покрытие не входят.
+Run each GoogleTest binary directly to shuffle cases within one process. Keep the same seed to reproduce the sequence.
 
-### Сетевые проверки
+```sh
+build/tests/tests/valstore_unit_tests --gtest_shuffle --gtest_repeat=10 --gtest_random_seed=2026
+build/tests/tests/valstore_integration_tests --gtest_shuffle --gtest_repeat=10 --gtest_random_seed=2026
+```
 
-На POSIX тесты используют `socketpair`. Они проверяют обработку фрагментов команд, CRLF, отправку больших ответов и закрытие простаивающих соединений. Дополнительно под ThreadSanitizer проверена одновременная работа клиентов с чтением, записью, изменением TTL, медленным получателем и разрывом соединения.
+</details>
 
-Чтобы проверить приём подключений, порядок ответов, повторное подключение и таймаут, включите тест `server.tcp` в среде с доступом к loopback.
+## Build presets
+
+Each configure preset uses its own `build/<preset>` directory. Run `cmake --list-presets=all` to see the configure, build, and test presets.
+
+| Preset | Configuration |
+|---|---|
+| `release`, `debug` | Library and CLI without test dependencies |
+| `tests`, `tests-release` | GoogleTest in Debug or Release mode |
+| `tests-scalar` | Debug tests with lexer SIMD disabled |
+| `asan-ubsan` | AddressSanitizer and UndefinedBehaviorSanitizer |
+| `tsan` | ThreadSanitizer |
+| `coverage` | Clang instrumentation and LLVM coverage reports |
+| `benchmarks` | Release CLI and [Google Benchmark suites](../benchmarks/README.md) |
+
+For example, to check memory access and undefined behavior, run
+
+```sh
+cmake --preset asan-ubsan
+cmake --build --preset asan-ubsan --parallel 4
+ctest --preset asan-ubsan
+```
+
+## Coverage
+
+Use matching versions of Clang, `llvm-profdata`, and `llvm-cov`. The lint target also needs `clang-tidy` and `run-clang-tidy` on your path.
+
+```sh
+cmake --preset coverage
+cmake --build --preset coverage --parallel 4
+cmake --build --preset lint
+```
+
+Open **`build/coverage/reports/combined/html/index.html`** for a line-by-line view. Each report directory also contains `coverage.txt` and `coverage.json`.
+
+| Report | Inputs |
+|---|---|
+| `unit` | Unit test profile |
+| `integration` | Integration test profile |
+| `combined` | Both test profiles and the CLI `--help` profile, merged before computing percentages |
+
+[Coverage.cmake](../cmake/Coverage.cmake) enables instrumentation and builds a shared coverage map. [ReportCoverage.cmake](../cmake/ReportCoverage.cmake) runs each suite once, merges counters with `llvm-profdata`, and generates reports with `llvm-cov`.
+
+Coverage includes `src`, `include`, and `apps`. It excludes dependencies, test code, live TCP checks, the 96 external CLI checks, and benchmarks.
+
+## TCP checks
+
+POSIX session tests use local socket pairs to exercise fragmented input, CRLF, large replies, and idle timeouts. Enable the loopback test to check real connections, reply ordering, and reconnection.
 
 ```sh
 cmake --preset tests -DVALSTORE_TEST_TCP=ON
-cmake --build --preset tests --parallel
-ctest --preset tests -R '^server.tcp$' --no-tests=error
+cmake --build --preset tests --parallel 4
+ctest --preset tests -R '^server\.tcp$' --no-tests=error
 ```
 
-Локальное окружение запретило `bind` на `127.0.0.1`. Приём реальных TCP-подключений и повторное подключение требуют отдельного запуска в среде с разрешённым прослушиванием порта. Также остаются нативные проверки Linux и Windows.
+The test environment must allow local sockets and port binding. See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput and latency measurements.
 
-```sh
-python3 benchmarks/server/bench.py --modes tcp --binary build/release/bin/valstore --clients 1 4
-```
+## Continuous integration
+
+GitHub Actions checks every commit in a push range. For a new branch it checks the tip. For a pull request it checks the proposed merge. Each artifact name includes the tested revision.
+
+| Runner | Compiler | Checks |
+|---|---|---|
+| Ubuntu | GCC | Release, consumer build, CLI, benchmarks |
+| Ubuntu | Clang | Scalar Debug, CLI, ASan and UBSan, coverage, lint |
+| macOS | Clang | Release, consumer build, CLI, TSan |
+| Windows | MSVC | Release, consumer build, CLI |
+
+Release consumer builds use the checked-out source tree. Results stay available for 14 days, including test XML, coverage reports, and raw benchmark samples.
+
+### Regression warnings
+
+Each job builds the first parent on the same runner as the revision under test. For a pull request, the first parent is the target branch at merge time. When the parent is missing or predates the report format, the summary shows current measurements only.
+
+| Metric | Warning threshold |
+|---|---|
+| Lines, branches, functions, or regions | Coverage drops by at least 0.5 percentage points |
+| CPU time or CLI elapsed time | Median time rises by at least 15% and the current lower quartile exceeds the previous upper quartile in both passes |
+
+Each pass uses five samples per workload. CI repeats affected Google Benchmark groups and the CLI suite if flagged, reversing the revision order. The table shows the latest measurement for each case. Only slowdowns observed in both passes receive a warning.
+
+Warnings leave the job green. Invalid samples, a mismatch with the expected microbenchmark list, or different CLI replies fail the check.
+
+---
+
+The [smoke inputs](../tests/smoke) come from the original coursework and are published with permission. The project's MIT license excludes these inputs.
