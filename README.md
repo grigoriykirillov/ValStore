@@ -11,11 +11,9 @@
 
 </div>
 
-ValStore is an in-memory key-value database for C++23. Embed it in an application or run it as a TCP server to share data between clients. Use it to cache sessions, queue jobs, or find nearby locations. Data lasts until the process exits.
+ValStore is a cross-platform, in-memory key-value database for C++23 applications on Linux, macOS, and Windows. Developers can use it to cache session data, queue jobs, and find nearby locations. It runs inside an application or as a TCP server. Data lasts only as long as the process.
 
 ## Quick start
-
-This example stores a shopping cart’s status, sets a one-minute expiration, and reads the value back.
 
 On Ubuntu 26.04, use Git, CMake 3.24 or newer, Make, and GCC 15. No browser is required.
 
@@ -38,9 +36,7 @@ int main() {
 }
 ```
 
-### Link ValStore
-
-Save this as `CMakeLists.txt` alongside `main.cpp`. CMake downloads ValStore and builds only the library.
+### CMake Integration
 
 ```cmake
 cmake_minimum_required(VERSION 3.24)
@@ -74,46 +70,13 @@ The application prints the stored value.
 "pending"
 ```
 
-## Build and test ValStore
+## Documentation
 
-Start in a separate directory with Python 3.10+, Clang 22, LLVM 22, and clang-tidy 22 installed. The following commands build ValStore in Debug mode, run the tests and static analysis, and open the console.
-
-```bash
-git clone https://github.com/grigoriykirillov/ValStore.git
-cd ValStore
-export PATH="/usr/lib/llvm-22/bin:$PATH"
-cmake --preset coverage
-cmake --build --preset coverage --parallel 4
-cmake --build --preset lint
-./build/coverage/bin/valstore
-```
-
-Type `EXIT` to close the console. Open `build/coverage/reports/combined/html/index.html` to inspect test coverage.
-
-## Benchmarks
-
-Run both workloads from the repository root.
-
-### Google Benchmark
-
-CTest runs each suite separately and saves the JSON reports in `build/benchmarks/reports/micro/`.
-
-```bash
-CXX=g++-15 cmake --preset benchmarks
-cmake --build --preset benchmarks --parallel 4
-ctest --preset benchmarks
-```
-
-### CLI stress test
-
-The load generator sends 12 workloads at 10× scale through the executable and measures five runs after a warm-up.
-
-```bash
-CXX=g++-15 cmake --preset release
-cmake --build --preset release --parallel 4
-python3 benchmarks/cli/cli_bench.py --binary build/release/bin/valstore \
-  --scale 10 --runs 5 --save build/stress.json
-```
+| Guide | Topics |
+|---|---|
+| [Command reference](docs/commands.md) | Command syntax and examples for keys, strings, lists, sets, and geospatial queries |
+| [Build and Test ValStore](docs/testing.md) | CMake presets, GoogleTest suites, sanitizers, and code coverage |
+| [Benchmarks](benchmarks/README.md) | Google Benchmark, CLI workloads, TCP latency, and performance comparisons |
 
 ## License
 
