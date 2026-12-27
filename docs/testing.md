@@ -136,13 +136,13 @@ See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput 
 
 GitHub Actions checks the proposed merge when a pull request opens, reopens, or receives new commits. A push with multiple commits triggers one set of checks. A newer update cancels any checks still running for that pull request.
 
-CI also runs on pushes to `main` and tags matching `v*`. You can start it manually from GitHub Actions. Test and coverage artifact names include the tested revision.
+Merging a pull request does not repeat the checks. To test a branch directly, select **Actions → CI → Run workflow**.
 
 | Runner | Compiler | Checks |
 |---|---|---|
 | Ubuntu | GCC | Release, consumer build, CLI, benchmark compilation |
 | Ubuntu | Clang | Scalar Debug, CLI, ASan and UBSan, coverage, lint |
-| macOS | Clang | Release, consumer build, CLI, TSan |
+| macOS 15 (ARM64) | Apple Clang (Xcode 26.3) | Release, consumer build, CLI, TSan |
 | Windows | MSVC | Release, consumer build, CLI |
 
 Release builds test FetchContent against the checked-out source tree. GitHub keeps test XML and coverage reports for 14 days. CI verifies CLI output and builds the benchmarks. A separate workflow measures performance.
@@ -153,9 +153,8 @@ CI measures coverage for both revisions on the same runner.
 
 | Event | Baseline |
 |---|---|
-| Push to `main` | Tip of `main` immediately before the push |
 | Pull request targeting `main` | Base commit of the proposed merge |
-| Other pull requests, version tags, and manual runs | Tip of `main` at checkout |
+| Other pull requests and manual runs | Tip of `main` at checkout |
 
 CI skips the comparison if the baseline is unavailable, lacks `cmake/ReportCoverage.cmake`, or matches the tested revision.
 
@@ -163,7 +162,7 @@ A drop of at least 0.5 percentage points in line, branch, function, or region co
 
 ### Performance comparisons
 
-The separate [Benchmarks workflow](../.github/workflows/benchmarks.yml) runs manually or when a release is published. See [running benchmarks on GitHub](../benchmarks/README.md#github-actions) for baseline selection.
+The separate [Benchmarks workflow](../.github/workflows/benchmarks.yml) runs on demand. See [running benchmarks on GitHub](../benchmarks/README.md#github-actions) for baseline selection.
 
 The report compares median times for each matching case. CLI measures elapsed time. Google Benchmark measures CPU time.
 
@@ -180,7 +179,7 @@ Warnings leave the job green. Invalid samples, a mismatch with the expected micr
 
 ## Release checks
 
-Pushing a version tag such as `v1.0.0` runs CI first. The tag must match the project version in CMake. After the checks pass, the release workflow builds and verifies the CLI on each platform.
+Tag a commit that passed the pull request checks. Pushing a version tag such as `v1.0.0` starts the Release workflow. It checks the tag against the CMake project version, builds the CLI on each platform, and verifies the output before packaging. It does not repeat the CI matrix.
 
 | Platform | Architecture | Archive |
 |---|---|---|
@@ -188,4 +187,8 @@ Pushing a version tag such as `v1.0.0` runs CI first. The tag must match the pro
 | macOS | ARM64 | `.tar.gz` |
 | Windows | x86-64 | `.zip` |
 
-The workflow creates a draft with the three archives and `SHA256SUMS`. Publishing the draft starts the benchmark workflow.
+The workflow creates a draft with the three archives and `SHA256SUMS`. Publishing the draft starts no additional jobs.
+
+### Retrying a failed package build
+
+If packaging failed, merge the workflow fix into `main`. In **Actions → Release → Run workflow**, select `main` and enter the existing tag, for example `v1.0.0`. The workflow uses the packaging instructions from `main` and builds the tagged source. This manual run verifies the CLI and creates a draft without repeating the full CI matrix. Use it only if the release has no draft yet.
