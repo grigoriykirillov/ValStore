@@ -96,17 +96,16 @@ private:
             return;
         }
 
-        std::string text{Consume(arguments)};
-        if (!arguments.empty()) {
-            const std::string_view unit = arguments.front();
-            if (unit == "b" || unit == "kb" || unit == "mb" || unit == "gb") {
-                text += Consume(arguments);
-            }
+        const auto text = Consume(arguments);
+        std::optional<std::string_view> unit;
+        if (!arguments.empty() && !std::string_view{arguments.front()}.starts_with('-')) {
+            unit = Consume(arguments);
         }
 
-        const auto limit = storage::ParseMemoryUnit(text);
+        const auto limit = storage::ParseMemoryUnit(text, unit);
         if (!limit) {
-            error_ = "Error: invalid --maxmemory value: " + text;
+            error_ = "Error: invalid --maxmemory value: " + std::string{text};
+            if (unit) error_.append(" ").append(*unit);
             return;
         }
 

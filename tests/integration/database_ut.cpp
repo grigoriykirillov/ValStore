@@ -167,6 +167,7 @@ TEST_F(DatabaseTest, InvalidConfigDoesNotChangeTheLimit) {
     EXPECT_EQ(run("CONFIG SET maxmemory 4 kb extra"), "(error) Error: wrong number of arguments");
     EXPECT_TRUE(run("CONFIG SET maxmemory 18014398509481984kb").starts_with("(error)"));
     EXPECT_EQ(run("CONFIG SET maxmemory invalid"), "(error) Error: invalid value for maxmemory");
+    EXPECT_EQ(run("CONFIG SET maxmemory 1 2"), "(error) Error: invalid value for maxmemory");
     EXPECT_EQ(run("CONFIG GET maxmemory"), "(integer) 10240");
     EXPECT_EQ(run("CONFIG GET other"), "(error) Error: unknown CONFIG GET parameter 'OTHER'");
     EXPECT_EQ(run("CONFIG SET other 1"), "(error) Error: unknown CONFIG SET parameter 'OTHER'");

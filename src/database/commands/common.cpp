@@ -1,5 +1,6 @@
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -157,11 +158,13 @@ struct ConfigCommand : Command<ConfigCommand, parser::Parser> {
             return Reply::Integer{static_cast<int64_t>(storage.get_maxmemory().bytes())};
         }
 
-        auto limit = parser.next();
+        auto limit = parser.next<std::string_view>();
         if (!limit || parser.remaining() > 1) return Reply::Error{"Error: wrong number of arguments"};
-        if (parser.has_more()) limit->append(*parser.next<std::string_view>());
 
-        auto memory = storage::ParseMemoryUnit(*limit);
+        std::optional<std::string_view> unit;
+        if (parser.has_more()) unit = *parser.next<std::string_view>();
+
+        const auto memory = storage::ParseMemoryUnit(*limit, unit);
         if (!memory) return Reply::Error{"Error: invalid value for maxmemory"};
 
         storage.set_maxmemory(*memory);
