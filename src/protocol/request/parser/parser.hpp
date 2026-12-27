@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <concepts>
 #include <expected>
 #include <ranges>
@@ -13,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "protocol/request/parser/number.hpp"
 #include "protocol/request/parser/parse_error.hpp"
 #include "protocol/request/lexer/token.hpp"
 
@@ -60,17 +60,7 @@ std::expected<T, ParseError> Convert(Token token) {
             return std::unexpected{ParseError::WrongType};
         }
 
-        T result;
-        const auto end = text.data() + text.size();
-        auto [position, error] = std::from_chars(text.data(), end, result);
-        if (error == std::errc::result_out_of_range) {
-            return std::unexpected{ParseError::OutOfRange};
-        }
-        if (error != std::errc{} || position != end) {
-            return std::unexpected{ParseError::WrongType};
-        }
-
-        return result;
+        return ParseNumber<T>(text);
     }
 }
 

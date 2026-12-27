@@ -113,7 +113,7 @@ def measure(binary, data, runs, timeout, expected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, help="existing executable, otherwise build Release")
+    parser.add_argument("--binary", type=Path, default=DEFAULT_BINARY, help="path to the built ValStore CLI")
     parser.add_argument("--runs", type=positive, default=3, help="timed runs after one warm-up")
     parser.add_argument("--scale", type=positive, default=1, help="grow the working set")
     parser.add_argument("--repeat", type=positive, default=1, help="repeat with FLUSHDB in one process")
@@ -126,12 +126,7 @@ def main():
         parser.error("use separate paths for the baseline and the new report")
 
     baseline = json.loads(args.baseline.read_text()) if args.baseline else None
-    if not args.binary:
-        build = DEFAULT_BINARY.parents[1]
-        subprocess.run(["cmake", "-S", ROOT, "-B", build, "-DCMAKE_BUILD_TYPE=Release",
-                        "-DVALSTORE_BUILD_CLI=ON", "-DVALSTORE_BUILD_TESTS=OFF", "-DVALSTORE_BUILD_BENCHMARKS=OFF"], check=True)
-        subprocess.run(["cmake", "--build", build, "--target", "valstore", "--parallel"], check=True)
-    binary = (args.binary or DEFAULT_BINARY).resolve()
+    binary = args.binary.resolve()
     report = {
         "utc": datetime.now(timezone.utc).isoformat(),
         "platform": platform.platform(), "machine": platform.machine(),

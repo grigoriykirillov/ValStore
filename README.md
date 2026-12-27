@@ -68,9 +68,9 @@ cmake --build build --parallel 4
 "pending"
 ```
 
-## Build and test ValStore
+## Development build
 
-Start in a separate directory with Python 3.10+ and LLVM 22 on your PATH. The check script builds the Debug console, runs the tests with coverage, and runs clang-tidy. CMake fetches GoogleTest if needed.
+The example above builds the library and the cart application. To work on ValStore itself, start in a separate directory with Python 3.10+ and LLVM 22 installed.
 
 ```bash
 git clone https://github.com/grigoriykirillov/ValStore.git
@@ -80,12 +80,25 @@ bash scripts/check.sh
 ./build/checks/bin/valstore
 ```
 
-Type `EXIT` to leave the console. The script prints coverage in the terminal and saves the HTML reports under `build/checks/reports/`.
+The check script builds the library, console and tests in Debug mode with Clang. It runs GoogleTest, generates separate unit and integration coverage reports, and runs clang-tidy. The last command opens the console. Type `EXIT` to close it.
 
-## Stress test
+## Benchmarks
 
-From the ValStore repository root, run 12 workloads at 10× scale. The script builds ValStore in Release mode and prints the timings for three runs after a warm-up.
+From the repository root, build the C++ benchmarks in Release mode. CTest runs each Google Benchmark suite separately and saves the JSON reports under `build/benchmarks/reports/micro/`.
 
 ```bash
-CXX=g++-15 python3 benchmarks/cli/cli_bench.py --scale 10 --runs 3 --save build/stress.json
+CXX=g++-15 cmake --preset benchmarks
+cmake --build --preset benchmarks --parallel 4
+ctest --preset benchmarks
+```
+
+## CLI stress test
+
+Build the Release console from the repository root. The load generator sends 12 workloads at 10× scale through the executable and measures three runs after a warm-up.
+
+```bash
+CXX=g++-15 cmake --preset release
+cmake --build --preset release --parallel 4
+python3 benchmarks/cli/cli_bench.py --binary build/release/bin/valstore \
+  --scale 10 --runs 3 --save build/stress.json
 ```

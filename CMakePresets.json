@@ -46,6 +46,13 @@
     ],
     "testPresets": [
         {
+            "name": "benchmarks",
+            "configurePreset": "benchmarks",
+            "filter": { "include": { "label": "benchmark" } },
+            "output": { "outputOnFailure": true },
+            "execution": { "noTestsAction": "error" }
+        },
+        {
             "name": "tests",
             "configurePreset": "tests",
             "output": {

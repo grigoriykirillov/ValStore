@@ -12,32 +12,38 @@ permissions:
 
 jobs:
   test:
-    name: ${{ matrix.platform }} / ${{ matrix.mode }}
+    name: ${{ matrix.label }} · ${{ matrix.mode }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         include:
-          - platform: GCC
+          - label: Ubuntu 26.04 · GCC 15
+            platform: GCC
             runner: ubuntu-26.04
             mode: Release
-          - platform: Clang
+          - label: Ubuntu 26.04 · Clang 22
+            platform: Clang
             runner: ubuntu-26.04
             mode: Debug
             scalar: true
-          - platform: Clang
+          - label: Ubuntu 26.04 · Clang 22
+            platform: Clang
             runner: ubuntu-26.04
             mode: ASan-UBSan
             sanitizer: address,undefined
-          - platform: macOS
+          - label: macOS 15 · Clang
+            platform: macOS
             runner: macos-15
             mode: Release
-          - platform: macOS
+          - label: macOS 15 · Clang
+            platform: macOS
             runner: macos-15
             mode: TSan
             sanitizer: thread
-          - platform: MSVC
+          - label: Windows 2025 · MSVC
+            platform: MSVC
             runner: windows-2025
             mode: Release
 
@@ -87,9 +93,11 @@ jobs:
             -DVALSTORE_BUILD_TESTS=ON -DVALSTORE_TEST_TCP=ON \
             -DVALSTORE_ENABLE_SIMD="$simd"
 
-      - name: Build and test
+      - name: Build
+        run: cmake --build build --config "$CONFIG" --parallel 2
+
+      - name: Run tests
         run: |
-          cmake --build build --config "$CONFIG" --parallel 2
           ctest --test-dir build -C "$CONFIG" --output-on-failure --no-tests=error \
             --timeout 120 --output-junit "$GITHUB_WORKSPACE/results.xml"
 
@@ -114,7 +122,7 @@ jobs:
           ctest --test-dir build/consumer -C Release --output-on-failure --no-tests=error
 
       - name: Upload test results
-        if: always()
+        if: always() && hashFiles('results.xml', 'build/Testing/Temporary/LastTest.log') != ''
         uses: actions/upload-artifact@v7
         with:
           name: tests-${{ matrix.platform }}-${{ matrix.mode }}-${{ inputs.revision }}
@@ -125,7 +133,7 @@ jobs:
           retention-days: 14
 
   coverage:
-    name: Clang / Coverage and lint
+    name: Ubuntu 26.04 · Clang 22 · Coverage and lint
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
@@ -164,7 +172,7 @@ jobs:
           retention-days: 14
 
   benchmarks:
-    name: GCC / Benchmarks
+    name: Ubuntu 26.04 · GCC 15 · Benchmarks
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     env:
@@ -180,12 +188,26 @@ jobs:
           cmake --preset benchmarks -DVALSTORE_BUILD_CLI=ON
           cmake --build --preset benchmarks --parallel 2
 
-      - name: Check registrations and measure workloads
+      - name: Run Google Benchmark
+        run: ctest --preset benchmarks
+
+      - name: Validate benchmark results
         run: |
-          python3 benchmarks/run.py --check
-          python3 benchmarks/run.py --output build/reports/micro
+          jq -r '.cases | keys[]' benchmarks/results/history/micro-v2.json > build/expected.txt
+          jq -r '
+            (input_filename | split("/") | last | rtrimstr(".json")) as $group |
+            .benchmarks | group_by(.run_name)[] |
+            map(select(.run_type == "iteration")) |
+            if length != 5 or any(.error_occurred or .skipped or .cpu_time <= 0)
+            then error("Invalid samples in " + $group)
+            else $group + "/" + .[0].run_name end
+          ' build/benchmarks/reports/micro/*.json | LC_ALL=C sort > build/measured.txt
+          diff -u build/expected.txt build/measured.txt
+
+      - name: Measure end-to-end CLI workloads
+        run: |
           python3 benchmarks/cli/cli_bench.py --binary build/benchmarks/bin/valstore \
-            --scale 10 --runs 3 --save build/reports/cli.json
+            --scale 10 --runs 3 --save build/benchmarks/reports/cli.json
 
       - name: Summarize timings
         run: |
@@ -193,13 +215,14 @@ jobs:
             echo '### CLI timings'
             echo '| Workload | Commands | Median (ms) |'
             echo '|---|---:|---:|'
-            jq -r '.cases | to_entries[] | "| \(.key) | \(.value.commands) | \(.value.median_ms * 100 | round / 100) |"' build/reports/cli.json
-            jq -r '"\nGoogle Benchmark measured \(.cases | length) cases with \(.repetitions) repetitions each."' build/reports/micro/summary.json
+            jq -r '.cases | to_entries[] | "| \(.key) | \(.value.commands) | \(.value.median_ms * 100 | round / 100) |"' build/benchmarks/reports/cli.json
+            echo
+            echo "Google Benchmark measured $(wc -l < build/measured.txt) cases."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         with:
           name: benchmarks-${{ inputs.revision }}
-          path: build/reports/
+          path: build/benchmarks/reports/
           if-no-files-found: error
           retention-days: 14

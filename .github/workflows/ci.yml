@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   revisions:
+    name: Select revisions
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
@@ -35,9 +36,10 @@ jobs:
           if [[ ! -s commits.txt ]]; then
             echo "$GITHUB_SHA" > commits.txt
           fi
-          echo "commits=$(jq -Rsc 'split("\n") | map(select(length > 0))' commits.txt)" >> "$GITHUB_OUTPUT"
+          echo "commits=$(jq -Rsc 'split("\n") | map(select(length > 0) | {sha: ., short: .[:7]})' commits.txt)" >> "$GITHUB_OUTPUT"
 
   checks:
+    name: ValStore · ${{ matrix.commit.short }}
     needs: revisions
     strategy:
       fail-fast: false
@@ -45,4 +47,4 @@ jobs:
         commit: ${{ fromJSON(needs.revisions.outputs.commits) }}
     uses: ./.github/workflows/checks.yml
     with:
-      revision: ${{ matrix.commit }}
+      revision: ${{ matrix.commit.sha }}

@@ -9,13 +9,14 @@
 ```sh
 cmake --preset benchmarks
 cmake --build --preset benchmarks --parallel
-python3 benchmarks/run.py --check
-python3 benchmarks/run.py --output build/results/before
+ctest --preset benchmarks
 ```
 
-Быструю проверку можно также запустить через `ctest --test-dir build/benchmarks -R benchmarks.check --output-on-failure --no-tests=error`. Проверка выполняет каждую регистрацию с минимальным числом итераций и сверяет JSON со списком регистраций и именами из [базы micro-v2](results/history/micro-v2.json). Фиксированные серии сохраняют заданное в C++ число итераций. Нулевое время из-за разрешения таймера допустимо только при проверке.
+CTest последовательно запускает девять программ Google Benchmark. Каждая выполняет пять повторов и сохраняет JSON в `build/benchmarks/reports/micro/`. Для этого Python не требуется.
 
-Для сравнения двух версий выполните полный замер до изменения, пересоберите проект и укажите новый каталог. Для отдельной серии выберите одни и те же группы в обеих версиях.
+Для быстрой локальной проверки без замера времени используйте `python3 benchmarks/run.py --check`. Проверка выполняет каждую регистрацию с минимальным числом итераций и сверяет JSON со списком регистраций и именами из [базы micro-v2](results/history/micro-v2.json). Фиксированные серии сохраняют заданное в C++ число итераций. Нулевое время из-за разрешения таймера допустимо только при проверке.
+
+Для сравнения двух версий используйте дополнительный скрипт с квартилями. Проведите первый замер через `python3 benchmarks/run.py --output build/results/before`, внесите изменения и пересоберите проект. Для отдельной серии выберите одни и те же группы в обеих версиях.
 
 ```sh
 python3 benchmarks/run.py --output build/results/after
@@ -140,9 +141,11 @@ python3 benchmarks/cli/verify.py build/release/bin/valstore
 
 ## Сравнение CLI после изменений
 
-Скрипт собирает Release в `build/release`. Чтобы пропустить сборку, передайте путь к программе через `--binary`.
+Соберите Release через CMake. По умолчанию скрипт запускает `build/release/bin/valstore`. Другой путь можно передать через `--binary`.
 
 ```sh
+cmake --preset release
+cmake --build --preset release --parallel
 python3 benchmarks/cli/cli_bench.py --baseline benchmarks/results/refactor.json --save build/release/next.json
 ```
 

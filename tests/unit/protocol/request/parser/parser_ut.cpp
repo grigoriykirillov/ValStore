@@ -67,6 +67,18 @@ TEST_F(ParserTest, DoubleAcceptsBothNumericFormsAndRejectsWords) {
     EXPECT_EQ(parser.next<double>(), std::unexpected{ParseError::WrongType});
 }
 
+TEST_F(ParserTest, DoubleRejectsOverflowAndUnderflowWithoutConsumingToken) {
+    constexpr size_t digits = 400;
+    const std::string input = std::string(digits, '9') + " 0." + std::string(digits, '0') + "1";
+    Parser parser{lexer.tokenize(input)};
+
+    EXPECT_EQ(parser.next<double>(), std::unexpected{ParseError::OutOfRange});
+    ASSERT_EQ(parser.remaining(), 2u);
+    ASSERT_TRUE(parser.next().has_value());
+    EXPECT_EQ(parser.next<double>(), std::unexpected{ParseError::OutOfRange});
+    EXPECT_EQ(parser.remaining(), 1u);
+}
+
 TEST_F(ParserTest, ParseTooFew) {
     Parser parser{lexer.tokenize("key")};
     EXPECT_EQ((parser.parse<std::string, int>()), std::unexpected{ParseError::TooFewArguments});
