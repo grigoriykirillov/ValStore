@@ -1,0 +1,12 @@
+add_library(valstore_app INTERFACE)
+target_include_directories(valstore_app INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(valstore_app INTERFACE valstore::core)
+if(WIN32)
+    target_link_libraries(valstore_app INTERFACE ws2_32)
+endif()
+
+if(BUILD_CLI)
+    add_executable(valstore main.cpp)
+    target_link_libraries(valstore PRIVATE valstore_app)
+    set_target_properties(valstore PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin")
+endif()

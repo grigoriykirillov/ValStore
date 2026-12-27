@@ -1,0 +1,56 @@
+{
+    "version": 2,
+    "configurePresets": [
+        {
+            "name": "release",
+            "generator": "Unix Makefiles",
+            "binaryDir": "${sourceDir}/build/release",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "BUILD_CLI": "ON",
+                "BUILD_TESTS": "OFF"
+            }
+        },
+        {
+            "name": "tests",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/debug",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "BUILD_TESTS": "ON"
+            }
+        },
+        {
+            "name": "benchmarks",
+            "inherits": "release",
+            "binaryDir": "${sourceDir}/build/benchmarks",
+            "cacheVariables": {
+                "BUILD_CLI": "OFF",
+                "BUILD_BENCHMARKS": "ON"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "release",
+            "configurePreset": "release"
+        },
+        {
+            "name": "tests",
+            "configurePreset": "tests"
+        },
+        {
+            "name": "benchmarks",
+            "configurePreset": "benchmarks"
+        }
+    ],
+    "testPresets": [
+        {
+            "name": "tests",
+            "configurePreset": "tests",
+            "output": {
+                "outputOnFailure": true
+            }
+        }
+    ]
+}
