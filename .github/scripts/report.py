@@ -178,8 +178,6 @@ if __name__ == "__main__":
         plan_rechecks(directory, reference)
         sys.exit(0)
 
-    revision = os.environ["REVISION"]
-    summary = os.environ["GITHUB_STEP_SUMMARY"] if revision == os.getenv("GITHUB_SHA", revision) else os.devnull
-    with open(summary, "a", encoding="utf-8") as output:
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
         report = {"coverage": coverage, "benchmarks": benchmarks}[mode]
         report(directory, reference if reference.exists() else None, output)

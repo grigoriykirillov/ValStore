@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -9,59 +11,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'push' && github.run_id || github.workflow }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  revisions:
-    name: Select revisions
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    outputs:
-      commits: ${{ steps.list.outputs.commits }}
-      baseline: ${{ steps.list.outputs.baseline }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Select pushed commits or the revision under test
-        id: list
-        env:
-          BEFORE: ${{ github.event.before }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            baseline="$BEFORE"
-          elif [[ "$GITHUB_BASE_REF" == main ]]; then
-            baseline="$PR_BASE"
-          else
-            baseline=$(git rev-parse --verify refs/remotes/origin/main || true)
-          fi
-          if [[ -n "$baseline" ]] && git cat-file -e "$baseline^{commit}" 2>/dev/null; then
-            echo "baseline=$baseline" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            git rev-list --reverse "$BEFORE..$GITHUB_SHA" > commits.txt
-          fi
-          if [[ ! -s commits.txt ]]; then
-            echo "$GITHUB_SHA" > commits.txt
-          fi
-          echo "commits=$(jq -Rsc 'split("\n") | map(select(length > 0) | {sha: ., short: .[:7]})' commits.txt)" >> "$GITHUB_OUTPUT"
-
   checks:
-    name: ValStore · ${{ matrix.commit.short }}
-    needs: revisions
-    strategy:
-      fail-fast: false
-      matrix:
-        commit: ${{ fromJSON(needs.revisions.outputs.commits) }}
+    name: ValStore
     uses: ./.github/workflows/checks.yml
-    with:
-      revision: ${{ matrix.commit.sha }}
-      baseline: ${{ needs.revisions.outputs.baseline }}
 
   coverage-badge:
     name: Update coverage badge

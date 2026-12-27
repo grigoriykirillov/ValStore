@@ -104,7 +104,9 @@ See [server benchmarks](../benchmarks/README.md#server-sessions) for throughput 
 
 ## Continuous integration
 
-GitHub Actions checks every commit in a push range. For a new branch it checks the tip. For a pull request it checks the proposed merge. Each artifact name includes the tested revision.
+GitHub Actions checks the proposed merge when a pull request opens, reopens, or receives new commits. A push with multiple commits triggers one set of checks. A newer update cancels any checks still running for that pull request.
+
+CI also runs on pushes to `main`, version tags (`v*`), and manual runs. Each artifact name includes the tested revision.
 
 | Runner | Compiler | Checks |
 |---|---|---|
@@ -113,17 +115,17 @@ GitHub Actions checks every commit in a push range. For a new branch it checks t
 | macOS | Clang | Release, consumer build, CLI, TSan |
 | Windows | MSVC | Release, consumer build, CLI |
 
-Release consumer builds use the checked-out source tree. Test XML and coverage reports stay available for 14 days. Pushes and pull requests compile the benchmark executables and check CLI output without timing either suite.
+Release consumer builds use the checked-out source tree. Test XML and coverage reports stay available for 14 days. CI runs compile the benchmark executables and check CLI output without timing either suite.
 
 ### Coverage comparisons
 
-The run summary shows the tip of the push. Both revisions run on the same machine. The README badge shows combined line coverage from the latest successful update on `main`.
+CI measures coverage for both revisions on the same runner. The README badge shows combined line coverage from the latest successful update on `main`.
 
 | Event | Baseline |
 |---|---|
 | Push to `main` | Tip of `main` immediately before the push |
 | Pull request targeting `main` | Base commit of the proposed merge |
-| Other branches and manual runs | Tip of `main` when CI selects revisions |
+| Other pull requests, version tags, and manual runs | Tip of `main` at checkout |
 
 If the baseline is missing, incompatible, or identical to the tested revision, CI skips the comparison.
 

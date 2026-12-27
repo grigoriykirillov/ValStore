@@ -2,20 +2,12 @@ name: ValStore checks
 
 on:
   workflow_call:
-    inputs:
-      baseline:
-        required: false
-        type: string
-      revision:
-        required: true
-        type: string
 
 permissions:
   contents: read
 
 env:
-  BASELINE: ${{ inputs.baseline }}
-  REVISION: ${{ inputs.revision }}
+  REVISION: ${{ github.sha }}
 
 jobs:
   test:
@@ -67,7 +59,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.revision }}
           persist-credentials: false
 
       - name: Select compiler
@@ -115,7 +106,7 @@ jobs:
         if: always() && hashFiles('results.xml', 'build/*/Testing/Temporary/LastTest.log') != ''
         uses: actions/upload-artifact@v7
         with:
-          name: tests-${{ matrix.platform }}-${{ matrix.mode }}-${{ inputs.revision }}
+          name: tests-${{ matrix.platform }}-${{ matrix.mode }}-${{ github.sha }}
           path: |
             results.xml
             build/*/Testing/Temporary/LastTest.log
@@ -129,7 +120,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.revision }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -145,7 +135,18 @@ jobs:
           cmake --build --preset coverage --parallel 2
 
       - name: Measure main coverage when supported
+        env:
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            BASELINE="$BEFORE"
+          elif [[ "$GITHUB_BASE_REF" == main ]]; then
+            BASELINE="$PR_BASE"
+          else
+            BASELINE=$(git rev-parse --verify refs/remotes/origin/main || true)
+          fi
+
           if [[ -n "$BASELINE" && "$BASELINE" != "$REVISION" ]] && git cat-file -e "${BASELINE}:cmake/ReportCoverage.cmake" 2>/dev/null; then
             git worktree add --detach build/reference "$BASELINE"
             (cd build/reference && cmake --preset coverage && cmake --build --preset coverage --parallel 2)
@@ -164,7 +165,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && hashFiles('build/coverage/reports/*.xml') != ''
         with:
-          name: coverage-${{ inputs.revision }}
+          name: coverage-${{ github.sha }}
           path: |
             build/coverage/reports/*/html/
             build/coverage/reports/*/coverage.json
@@ -183,7 +184,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.revision }}
           persist-credentials: false
 
       - name: Build Release benchmarks
