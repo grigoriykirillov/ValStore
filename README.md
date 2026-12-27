@@ -3,7 +3,6 @@
 # ValStore
 
 [![CI](https://github.com/grigoriykirillov/ValStore/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/grigoriykirillov/ValStore/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgrigoriykirillov%2FValStore%2Fbadges%2Fcoverage.json&style=flat-square)](https://github.com/grigoriykirillov/ValStore/actions/workflows/ci.yml?query=branch%3Amain)
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?style=flat-square&logo=cplusplus&logoColor=white)](https://isocpp.org/std/the-Standard)
 ![CMake](https://img.shields.io/badge/build-CMake-064F8C?style=flat-square&logo=cmake&logoColor=white)
 ![Google Test](https://img.shields.io/badge/tests-Google%20Test-5C4B8A?style=flat-square)
@@ -36,7 +35,7 @@ int main() {
 }
 ```
 
-### CMake Integration
+### CMake integration
 
 ```cmake
 cmake_minimum_required(VERSION 3.24)
